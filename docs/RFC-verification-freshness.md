@@ -1,5 +1,14 @@
 # RFC: Verification Freshness (Milestone 1)
 
+> **Partially superseded.** This RFC's "without touching the existing category
+> contract" statement described Milestone 1 only. A later change
+> (`docs/decisions/0002-named-checks-as-contract-primitive.md`) wires named-check
+> freshness into `report/contract.ts` as a first-class, stronger-evidence
+> requirement kind, specifically *because* leaving it disconnected from the
+> contract was found to let a same-turn-but-out-of-order category receipt render
+> a misleading `✓ complete`. Everything below about scope capture, the freshness
+> state machine, and evidence v2 itself is still accurate and current.
+
 ## Problem
 
 TechyBara's existing completion contract (`src/report/contract.ts`) is category-level and

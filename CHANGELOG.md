@@ -6,6 +6,65 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **Completion contracts no longer render an unqualified `✓ complete` for
+  category-only evidence.** A category requirement (`test`, `typecheck`, …) is
+  satisfied by any trustworthy receipt success observed in the turn, with no
+  guarantee it ran *after* a later edit in the same turn — `PostToolUse` fires
+  only for `Bash`, so there is no lifecycle event to observe `Edit`/`Write`
+  ordering against. This was previously invisible: the contract still reports
+  `complete` (non-breaking, same exit codes), but now carries an explicit
+  `evidenceStrength: "observed"` and the banner reads
+  `Contract: ~ observed (…) — ordering vs this turn's edits unproven` instead
+  of a plain checkmark. See `docs/decisions/0002-named-checks-as-contract-primitive.md`.
+- **A `.techybara/config.json` that exists but fails to parse is no longer
+  indistinguishable from no config at all.** Previously a malformed config
+  silently fell back to defaults with zero indication anything was wrong —
+  custom `protectedPaths` stopped applying, `requiredChecks` silently emptied,
+  and `techybara next` printed "no named checks configured" and exited `0`.
+  Now surfaced as a visible partial report (`techybara status` reports
+  `config: unreadable`, `techybara next` exits `1`). See
+  `docs/roadmap.md` P0-2.
+- `npm run verify-pack`'s required-dist-file list now covers the verification
+  freshness modules (`report/evidence.js`, `report/freshness.js`,
+  `report/execcheck.js`) added in 0.4.0 — previously a build that dropped that
+  feature would still pass packaging verification.
+- Added a `prebuild` script that removes `dist/` before every build. `tsc`
+  does not delete output files for source files that no longer exist, so a
+  stale `dist/` from a prior branch could ship orphaned modules undetected —
+  `verify-pack` allows anything under `dist/**` by design.
+- **`techybara init`/`uninstall` now resolve the git repository top-level,
+  not `process.cwd()`.** Running `init` from a subdirectory previously wrote
+  `.claude/settings.json` and `.techybara/config.json` there instead of at
+  the project root Claude Code actually reads — hooks silently never fired,
+  and `init` reported success. Both commands now resolve the repo root first
+  and print `Installing at the repository root: <path>` when that differs
+  from the invoking directory.
+
+### Added
+- **Named checks can now be required by the completion contract.**
+  `requiredChecks` accepts a named-check `id` (from `checks`) alongside the six
+  categories. A named-check requirement is satisfied only while
+  `techybara next` would report it `fresh` — content equality against current
+  bytes, re-derived on every evaluation, with no reset bookkeeping and no
+  ordering assumption. This is the ordering-proof contract the category path
+  cannot provide. A required id that resolves to neither a category nor a
+  configured check is never silently dropped — it stays permanently pending
+  and is listed in the new `unresolvedRequirements` field.
+- Named-check freshness is now visible in the Stop-hook banner and
+  `report.md`'s "Completion contract" section for any check listed in
+  `requiredChecks` — previously visible only via a manual `techybara next`.
+- `CompletionEvaluation` (and therefore `report --json`'s `completion` field)
+  gains `evidenceStrength` (`"exact"` | `"observed"`) and
+  `unresolvedRequirements` (string[]). Additive within schema v1 — see
+  `docs/report-schema.md`.
+- `docs/architecture.md`, `docs/evidence-model.md`, `docs/threat-model.md`,
+  `docs/roadmap.md`, `docs/compatibility.md`, `docs/performance.md`,
+  `docs/cli-reference.md`, `docs/adapter-contract.md`,
+  `docs/testing-strategy.md`, and `docs/decisions/` (with ADR-0001 through
+  ADR-0004) — canonical planning documents from a full repository audit.
+- `SECURITY.md`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`.
+
 ## [0.4.0] - 2026-07-23
 
 ### Added

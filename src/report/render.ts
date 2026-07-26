@@ -5,7 +5,27 @@ import type { FileCategory } from "../core/category.js";
 import type { SessionDelta } from "../core/diff.js";
 import type { Receipt, UnknownReason, VerificationOutcome } from "./receipt.js";
 import type { CompletionEvaluation } from "./contract.js";
+import type { FreshnessResult } from "./freshness.js";
 import { summarize } from "./receipt.js";
+
+/**
+ * Look up a pending requirement's named-check freshness detail, if it has
+ * one (bare categories have no equivalent — their only detail is the id
+ * itself). This is what lets the flagship line — "backend:test is stale
+ * because src/auth/session.ts changed" — actually appear where the agent and
+ * the user read every turn, instead of only behind a manual `techybara next`.
+ */
+function pendingDetail(id: string, byId: ReadonlyMap<string, FreshnessResult>): string {
+  const fr = byId.get(id);
+  if (!fr) return id;
+  if (fr.state === "stale" && fr.invalidatedBy && fr.invalidatedBy.length > 0) {
+    const first = fr.invalidatedBy[0]!;
+    const more = fr.invalidatedBy.length - 1;
+    return `${id} (stale — ${first.path} ${first.kind}${more > 0 ? `, +${more} more` : ""})`;
+  }
+  if (fr.reason) return `${id} (${fr.state} — ${fr.reason})`;
+  return `${id} (${fr.state})`;
+}
 
 const OUTCOME_MARK: Record<VerificationOutcome, string> = {
   success: "✓",
@@ -72,7 +92,9 @@ export function renderOneLine(
   session: SessionDelta,
   turnReceipts: readonly Receipt[] = [],
   completion?: CompletionEvaluation,
+  namedCheckResults: readonly FreshnessResult[] = [],
 ): string | null {
+  const namedCheckById = new Map(namedCheckResults.map((r) => [r.checkId, r]));
   const partial = turn.degraded || session.degraded;
   const hasUnverifiedReceipt = turnReceipts.some((receipt) => receipt.outcome !== "success");
   const hasReportableEvidence =
@@ -94,11 +116,14 @@ export function renderOneLine(
         } from baseline`;
 
   if (completion?.status === "complete") {
-    line += ` · Contract: ✓ complete (${completion.required.join(", ")})`;
+    line +=
+      completion.evidenceStrength === "exact"
+        ? ` · Contract: ✓ complete (${completion.required.join(", ")})`
+        : ` · Contract: ~ observed (${completion.required.join(", ")}) — ordering vs this turn's edits unproven`;
   } else if (completion?.status === "incomplete") {
     const reason = completion.evidencePartial
       ? "evidence is partial"
-      : `missing: ${completion.pending.join(", ")}`;
+      : `missing: ${completion.pending.map((id) => pendingDetail(id, namedCheckById)).join(", ")}`;
     line += ` · Contract: ✗ incomplete — ${reason}`;
   }
 
@@ -137,6 +162,14 @@ export function renderOneLine(
   if (partial) next.push("review the partial-report notes");
   if (completion?.status === "incomplete" && completion.pending.length > 0) {
     next.push(`run required checks: ${completion.pending.join(", ")}`);
+  }
+  if (completion?.unresolvedRequirements && completion.unresolvedRequirements.length > 0) {
+    next.push(
+      `fix unresolved required check id(s) — matches neither a category nor a configured check: ${completion.unresolvedRequirements.join(", ")}`,
+    );
+  }
+  if (completion?.status === "complete" && completion.evidenceStrength === "observed") {
+    next.push("define named checks for a provable contract");
   }
 
   return next.length > 0
@@ -187,6 +220,8 @@ export interface ReportMeta {
   turnReceipts: readonly Receipt[];
   sessionReceipts: readonly Receipt[];
   completion?: CompletionEvaluation;
+  /** Freshness of every currently-configured named check, not just required ones. */
+  namedCheckResults?: readonly FreshnessResult[];
 }
 
 export function renderMarkdown(
@@ -203,7 +238,13 @@ export function renderMarkdown(
   lines.push(`- Report generated: ${meta.generatedAt}`);
   lines.push("");
 
-  const one = renderOneLine(turn, session, meta.turnReceipts, meta.completion);
+  const one = renderOneLine(
+    turn,
+    session,
+    meta.turnReceipts,
+    meta.completion,
+    meta.namedCheckResults ?? [],
+  );
   if (one) {
     const [summary = "", ...details] = one.split("\n");
     lines.push(`**${summary}**`);
@@ -331,25 +372,42 @@ const REASON_TEXT: Record<UnknownReason, string> = {
     "the command could not be confirmed as coming from the Bash tool, and the shell rules used here are POSIX-specific",
 };
 
-function pushCompletion(lines: string[], completion?: CompletionEvaluation): void {
+function pushCompletion(
+  lines: string[],
+  completion: CompletionEvaluation | undefined,
+  namedCheckResults: readonly FreshnessResult[],
+): void {
   if (!completion || completion.status === "not-configured") return;
+  const byId = new Map(namedCheckResults.map((r) => [r.checkId, r]));
   lines.push(`## Completion contract`);
   lines.push("");
   if (completion.status === "not-applicable") {
     lines.push(`Not applicable: no files currently differ from the session baseline.`);
   } else if (completion.status === "complete") {
-    lines.push(`✅ Complete — trustworthy success observed for: ${completion.required.join(", ")}.`);
+    const strengthNote =
+      completion.evidenceStrength === "exact"
+        ? " (named-check evidence: proven by content equality, ordering-proof.)"
+        : " (category evidence only — a success observed anywhere in the turn satisfies this, even before a later edit; see docs/evidence-model.md.)";
+    lines.push(`✅ Complete — trustworthy success observed for: ${completion.required.join(", ")}.${strengthNote}`);
   } else {
     const pending = completion.pending.length > 0
-      ? `Pending: ${completion.pending.map((item) => `\`${item}\``).join(", ")}.`
+      ? `Pending: ${completion.pending.map((id) => `\`${pendingDetail(id, byId)}\``).join(", ")}.`
       : `All configured checks ran, but the underlying evidence is partial.`;
     lines.push(`❌ Incomplete — ${pending}`);
     if (completion.satisfied.length > 0) {
       lines.push(`Satisfied since the latest change: ${completion.satisfied.join(", ")}.`);
     }
+    if (completion.unresolvedRequirements.length > 0) {
+      lines.push(
+        `⚠️ Unresolved required id(s), matching neither a category nor a configured check — these can never be satisfied until fixed: ${completion.unresolvedRequirements.join(", ")}.`,
+      );
+    }
     lines.push("");
-    lines.push(`> A new file or history change resets every requirement. Only a standalone,`);
-    lines.push(`> trustworthy success clears one; failures, interrupted calls and masked exits do not.`);
+    lines.push(`> A category requirement resets on any new file or history change. Only a`);
+    lines.push(`> standalone, trustworthy success clears one; failures, interrupted calls and`);
+    lines.push(`> masked exits do not. A named-check requirement is stateless: it clears the`);
+    lines.push(`> moment its scope is proven unchanged since its last trustworthy pass, and`);
+    lines.push(`> re-opens the moment a scoped file changes — see \`techybara next\`.`);
   }
   lines.push("");
 }
@@ -360,7 +418,7 @@ function pushVerification(
   session: SessionDelta,
   meta: ReportMeta,
 ): void {
-  pushCompletion(lines, meta.completion);
+  pushCompletion(lines, meta.completion, meta.namedCheckResults ?? []);
   lines.push(`## Verification evidence`);
   lines.push("");
 

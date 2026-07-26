@@ -1,7 +1,7 @@
 // Configuration types and defaults for TechyBara.
 // The defaults are intentionally useful with zero configuration: a fresh
 // `techybara init` protects common secret/credential/CI paths out of the box.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   assertSafeStatePath,
@@ -20,8 +20,19 @@ export interface TechyBaraConfig {
   maxFileSizeMB: number;
   /** Above this many changed files, degrade to a status-only summary. */
   maxFiles: number;
-  /** Checks that need trustworthy success evidence after the latest change. */
-  requiredChecks: VerificationCategory[];
+  /**
+   * Requirements the completion contract must observe before it can report
+   * `complete`. Each entry is either a category name (e.g. "test" — weak,
+   * ordering-unproven evidence, see docs/evidence-model.md) or a named-check
+   * id from this same file's `checks` array (strong, ordering-proof-by-content
+   * evidence). Validated leniently here (non-empty strings, deduped) — whether
+   * a given entry actually resolves to a category, a check, or neither is
+   * decided at evaluation time in report/contract.ts, where both category and
+   * check definitions are available together; an unresolved id is never
+   * silently dropped, it stays permanently pending and is surfaced as
+   * `unresolvedRequirements`.
+   */
+  requiredChecks: string[];
 }
 
 export const DEFAULT_PROTECTED_PATHS: readonly string[] = [
@@ -57,30 +68,95 @@ export function defaultConfig(): TechyBaraConfig {
   };
 }
 
+/** Final denial-of-service guard; config.json should be small. */
+const MAX_CONFIG_FILE_BYTES = 256 * 1024;
+
+export type ConfigDocument =
+  | { kind: "absent" }
+  | { kind: "invalid"; reason: string }
+  | { kind: "ok"; raw: Record<string, unknown> };
+
+/**
+ * Single read+parse of `<top>/.techybara/config.json`, shared by every config
+ * reader below. Distinguishes "no config file" (`absent`, silently defaultable)
+ * from "a config file exists but could not be read as policy" (`invalid`,
+ * which callers must surface — see `loadConfigWithStatus` and
+ * `loadCheckDefinitions`). Never throws: an unsafe state path (e.g. `.techybara`
+ * replaced by a symlink) is reported as `invalid`, not allowed to propagate and
+ * crash a hook.
+ */
+export function readConfigDocument(top: string): ConfigDocument {
+  const path = join(top, ".techybara", "config.json");
+  try {
+    assertSafeStatePath(top, path);
+  } catch (err) {
+    return { kind: "invalid", reason: `refusing unsafe config path: ${String(err)}` };
+  }
+  if (!existsSync(path)) return { kind: "absent" };
+  let size: number;
+  try {
+    size = statSync(path).size;
+  } catch (err) {
+    return { kind: "invalid", reason: `could not stat config file: ${String(err)}` };
+  }
+  if (size > MAX_CONFIG_FILE_BYTES) {
+    return { kind: "invalid", reason: `config file exceeds ${MAX_CONFIG_FILE_BYTES} bytes` };
+  }
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (err) {
+    return { kind: "invalid", reason: `could not read config file: ${String(err)}` };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { kind: "invalid", reason: "config file is not valid JSON" };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { kind: "invalid", reason: "config file must be a JSON object" };
+  }
+  return { kind: "ok", raw: raw as Record<string, unknown> };
+}
+
 /**
  * Load config from `<top>/.techybara/config.json`, falling back to defaults for
  * a missing/corrupt file or any missing field. Never throws — a broken config
- * must not break a session.
+ * must not break a session. Callers that need to know *whether* it fell back to
+ * defaults because the file is actually broken (as opposed to simply absent)
+ * should use `loadConfigWithStatus` instead — this thin wrapper exists only so
+ * pre-existing call sites that never cared don't have to change.
  */
 export function loadConfig(top: string): TechyBaraConfig {
-  const base = defaultConfig();
-  const path = join(top, ".techybara", "config.json");
-  assertSafeStatePath(top, path);
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return base;
-  }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
-  const r = raw as Record<string, unknown>;
+  return loadConfigWithStatus(top).config;
+}
 
+/**
+ * Same as `loadConfig`, but also reports when the document existed and failed
+ * to parse/validate as an object — as opposed to simply not existing. This is
+ * what lets a caller (see `report/run.ts`) surface "your config is broken" as a
+ * visible partial instead of silently behaving as if nothing were configured.
+ */
+export function loadConfigWithStatus(top: string): {
+  config: TechyBaraConfig;
+  invalid: string | null;
+} {
+  const base = defaultConfig();
+  const doc = readConfigDocument(top);
+  if (doc.kind !== "ok") {
+    return { config: base, invalid: doc.kind === "invalid" ? doc.reason : null };
+  }
+  const r = doc.raw;
   return {
-    protectedPaths: stringArray(r.protectedPaths) ?? base.protectedPaths,
-    ignorePaths: stringArray(r.ignorePaths) ?? base.ignorePaths,
-    maxFileSizeMB: positiveNumber(r.maxFileSizeMB) ?? base.maxFileSizeMB,
-    maxFiles: positiveNumber(r.maxFiles) ?? base.maxFiles,
-    requiredChecks: verificationCategoryArray(r.requiredChecks) ?? base.requiredChecks,
+    config: {
+      protectedPaths: stringArray(r.protectedPaths) ?? base.protectedPaths,
+      ignorePaths: stringArray(r.ignorePaths) ?? base.ignorePaths,
+      maxFileSizeMB: positiveNumber(r.maxFileSizeMB) ?? base.maxFileSizeMB,
+      maxFiles: positiveNumber(r.maxFiles) ?? base.maxFiles,
+      requiredChecks: requiredChecksArray(r.requiredChecks) ?? base.requiredChecks,
+    },
+    invalid: null,
   };
 }
 
@@ -99,18 +175,21 @@ export const VERIFICATION_CATEGORIES: readonly VerificationCategory[] = [
   "package",
 ];
 
-function verificationCategoryArray(value: unknown): VerificationCategory[] | undefined {
-  if (
-    !Array.isArray(value) ||
-    !value.every(
-      (item) =>
-        typeof item === "string" &&
-        (VERIFICATION_CATEGORIES as readonly string[]).includes(item),
-    )
-  ) {
-    return undefined;
-  }
-  return [...new Set(value)] as VerificationCategory[];
+/**
+ * Lenient by design (see the `requiredChecks` field doc above): a required id
+ * doesn't have to be a known category — it may be a named-check id defined
+ * elsewhere in this same file. Only the array shape is validated here (every
+ * element a non-empty string); whether each id actually resolves is decided
+ * later, in report/contract.ts, where both category and check definitions are
+ * available together. Rejecting the whole array here — as the old
+ * category-only validator did — would silently revert a config with one
+ * unresolved id back to "no contract configured", exactly the class of bug
+ * this replaces (see docs/roadmap.md P0-2's sibling finding).
+ */
+function requiredChecksArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) return undefined;
+  const cleaned = (value as string[]).map((v) => v.trim()).filter((v) => v.length > 0);
+  return [...new Set(cleaned)];
 }
 
 /** Update only the completion contract while preserving every other config key. */
@@ -310,24 +389,24 @@ function parseCheckDefinition(
  * checks plus a diagnostic in `issues` — the same lenient contract as the rest
  * of this module, but with visibility instead of silent dropping.
  */
+/**
+ * Sentinel id for an issue that describes the whole config document (unreadable
+ * file, malformed JSON, non-object) rather than one `checks` entry. Distinct
+ * from a per-entry `"<unknown>"` id (see `parseCheckDefinition`) so a caller can
+ * tell "your config is broken" apart from "one check entry is broken".
+ */
+export const CONFIG_DOCUMENT_ISSUE_ID = "<config>";
+
 export function loadCheckDefinitions(top: string): {
   checks: CheckDefinition[];
   issues: CheckIssue[];
 } {
-  const path = join(top, ".techybara", "config.json");
-  try {
-    assertSafeStatePath(top, path);
-  } catch {
-    return { checks: [], issues: [] };
+  const doc = readConfigDocument(top);
+  if (doc.kind === "absent") return { checks: [], issues: [] };
+  if (doc.kind === "invalid") {
+    return { checks: [], issues: [{ id: CONFIG_DOCUMENT_ISSUE_ID, issue: doc.reason }] };
   }
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return { checks: [], issues: [] };
-  }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { checks: [], issues: [] };
-  const list = (raw as Record<string, unknown>).checks;
+  const list = doc.raw.checks;
   if (!Array.isArray(list)) return { checks: [], issues: [] };
 
   const checks: CheckDefinition[] = [];

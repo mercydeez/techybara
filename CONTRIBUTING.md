@@ -97,9 +97,5 @@ means "checked, nothing differs" — anything that erodes that is a priority.
 
 ## Reporting security-sensitive findings
 
-If you find a vulnerability or a way TechyBara could leak sensitive data, please
-**do not open a public issue with the details**, and never paste secrets, `.env`
-contents, keys, or tokens anywhere public. Instead, open a minimal issue asking
-for a private contact, or reach the maintainer through their GitHub profile, and
-share the specifics privately. Describe the impact without including the
-sensitive material itself.
+See [SECURITY.md](./SECURITY.md) — do not open a public issue with exploit details or
+paste secrets, `.env` contents, keys, or tokens anywhere public.

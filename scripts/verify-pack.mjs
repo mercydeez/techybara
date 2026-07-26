@@ -36,6 +36,13 @@ const REQUIRED_DIST = [
   "dist/report/contract.js",
   "dist/core/category.js",
   "dist/core/session.js",
+  // Verification freshness (named checks): shipping without these would
+  // silently disable `techybara run`/`next` and drop named checks out of the
+  // completion contract, while `npm test` (which imports src/, not dist/)
+  // would keep passing. See docs/roadmap.md P1-4.
+  "dist/report/evidence.js",
+  "dist/report/freshness.js",
+  "dist/report/execcheck.js",
 ];
 const MIN_DIST_JS = 10; // a nearly-empty dist/ must fail loudly, not ship silently
 
