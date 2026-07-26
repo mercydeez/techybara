@@ -5,7 +5,7 @@
 // unit-testable without spawning a process.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { loadConfig, type TechyBaraConfig } from "../config.js";
+import { loadCheckDefinitions, loadConfigWithStatus, type TechyBaraConfig } from "../config.js";
 import {
   acquireLock,
   assertSafeStatePath,
@@ -42,6 +42,7 @@ import {
 } from "./receipt.js";
 import { renderMarkdown, renderOneLine } from "./render.js";
 import { evaluateContract, type CompletionEvaluation } from "./contract.js";
+import { evaluateNamedChecks, type FreshnessResult, type FreshnessState } from "./freshness.js";
 
 /** Stored Markdown is a convenience artifact, not an unbounded evidence sink. */
 export const MAX_REPORT_FILE_BYTES = 1024 * 1024;
@@ -73,6 +74,8 @@ export interface ReportRunResult {
   sessionReceipts?: Receipt[];
   /** Configured completion requirements and their current evidence state. */
   completion?: CompletionEvaluation;
+  /** Freshness of every currently-configured named check. */
+  namedCheckResults?: FreshnessResult[];
 }
 
 export interface ReportOptions extends CaptureOptions {
@@ -137,7 +140,7 @@ async function reportLocked(
   opts: ReportOptions,
   persistState: boolean,
 ): Promise<ReportRunResult> {
-  const config = loadConfig(top);
+  const { config, invalid: invalidConfigReason } = loadConfigWithStatus(top);
   const bpath = baselinePath(top, sessionId);
   assertSafeStatePath(top, bpath);
   const baseline = existsSync(bpath) ? readSnapshot(bpath) : null;
@@ -178,6 +181,18 @@ async function reportLocked(
     turn = session;
   }
 
+  if (invalidConfigReason) {
+    // A config that exists but fails to parse/validate must not silently
+    // behave as "no config" — protectedPaths/ignorePaths/requiredChecks are
+    // all running on hardcoded defaults right now, which the user cannot see
+    // without this. See docs/roadmap.md P0-2.
+    markPartial(
+      turn,
+      session,
+      `Configuration is partial: .techybara/config.json could not be used (${invalidConfigReason}). Protected paths, ignore paths, and the completion contract are running on defaults until it is fixed.`,
+    );
+  }
+
   const turnNumber = (checkpoint?.turn ?? 0) + 1;
   const receiptStore = readReceiptStore(top, sessionId);
   const sessionReceipts = receiptStore.receipts;
@@ -207,10 +222,23 @@ async function reportLocked(
     );
   }
 
+  // Named-check freshness feeds the contract (see report/contract.ts and
+  // docs/decisions/0002-named-checks-as-contract-primitive.md): a required
+  // named-check id is satisfied iff its freshness is `fresh` right now,
+  // proven by content equality rather than by receipt ordering. Computed once
+  // and reused across both evaluateContract calls below, matching the
+  // "capture once" discipline already used for the snapshot itself.
+  const { checks: namedChecks } = loadCheckDefinitions(top);
+  const namedCheckResults: FreshnessResult[] = evaluateNamedChecks(top, sessionId, namedChecks);
+  const namedCheckStateById = new Map<string, FreshnessState>(
+    namedCheckResults.map((r) => [r.checkId, r.state]),
+  );
+
   let completion = evaluateContract({
     top,
     sessionId,
     required: config.requiredChecks,
+    namedCheckResults: namedCheckStateById,
     turn,
     session,
     turnReceipts,
@@ -226,6 +254,7 @@ async function reportLocked(
     turnReceipts,
     sessionReceipts,
     completion,
+    namedCheckResults,
   };
   let markdown = renderMarkdown(turn, session, reportMeta);
   if (Buffer.byteLength(markdown, "utf8") > reportFileBytes) {
@@ -238,6 +267,7 @@ async function reportLocked(
       top,
       sessionId,
       required: config.requiredChecks,
+      namedCheckResults: namedCheckStateById,
       turn,
       session,
       turnReceipts,
@@ -276,10 +306,11 @@ async function reportLocked(
     turnReceipts,
     sessionReceipts,
     completion,
+    namedCheckResults,
     markdown,
   };
 
-  const oneLine = renderOneLine(turn, session, turnReceipts, completion);
+  const oneLine = renderOneLine(turn, session, turnReceipts, completion, namedCheckResults);
   if (!oneLine) {
     // The tree is back at (or never left) the session baseline. Clear the
     // suppression fingerprint so a later re-divergence — even one identical to

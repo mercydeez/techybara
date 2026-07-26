@@ -53,12 +53,14 @@ on-disk state formats. It changes only when this shape changes incompatibly.
   "session": { "…": "delta object — see below" },
   "completion": {
     "status": "incomplete",
-    "required": ["test", "typecheck"],
+    "required": ["test", "backend:test"],
     "satisfied": ["test"],
-    "pending": ["typecheck"],
+    "pending": ["backend:test"],
     "failed": [],
     "unknown": [],
-    "evidencePartial": false
+    "evidencePartial": false,
+    "evidenceStrength": "observed",
+    "unresolvedRequirements": []
   },
   "verification": {
     "turn":    [{ "category": "test", "outcome": "success" }],
@@ -151,19 +153,31 @@ Completion contracts are optional and configured through `requiredChecks`. The
 object is still present with `status: "not-configured"` when report evaluation
 completed but no contract is enabled.
 
+Each entry in `requiredChecks` (and therefore in `required` below) is either a
+**category** (`test`, `typecheck`, `lint`, `build`, `format`, `package` — satisfied
+by any trustworthy receipt success, reset on any turn edit, **not** ordering-proof
+against later edits in the same turn) or a **named-check id** from
+`.techybara/config.json`'s `checks` array (satisfied only while
+`techybara next` would report it `fresh` — content equality against the current
+bytes, ordering-proof by construction). See `docs/evidence-model.md`.
+
 | Field | Type | Notes |
 | ----- | ---- | ----- |
 | `status` | string | `not-configured` \| `not-applicable` \| `incomplete` \| `complete`. |
-| `required` | string[] | Configured categories in declaration order. |
-| `satisfied` | string[] | Requirements cleared by trustworthy successes since the latest change. |
-| `pending` | string[] | Requirements that still need trustworthy success evidence. |
-| `failed` | string[] | Required categories with failure evidence in the latest turn. |
-| `unknown` | string[] | Required categories with untrustworthy/unfinished evidence in the latest turn. |
+| `required` | string[] | Configured categories and/or named-check ids, in declaration order. |
+| `satisfied` | string[] | Requirements currently satisfied. |
+| `pending` | string[] | Requirements that still need trustworthy or fresh evidence. |
+| `failed` | string[] | Required categories/checks with failure evidence right now. |
+| `unknown` | string[] | Required categories/checks with untrustworthy/unfinished evidence right now. |
 | `evidencePartial` | boolean | True when a partial comparison prevents a complete verdict. |
+| `evidenceStrength` | string | `exact` \| `observed`. `exact` only when every requirement is a named check; `observed` when any requirement is a bare category (or unresolved) — a consumer treating `complete` as a hard gate should check this field, since `observed` completion has no ordering guarantee against edits made later in the same turn. |
+| `unresolvedRequirements` | string[] | Required ids matching neither a known category nor a currently-valid named check (e.g. a typo, or a check removed from config). Never silently dropped: included in `pending` (permanently, until fixed) and listed here so the reason is legible. |
 
-Any new file change or Git history movement resets the requirements. Later
-standalone checks can clear them. Returning to the session baseline produces
-`not-applicable`; partial evidence can never produce `complete`.
+A category requirement resets on any new file change or Git history movement;
+later standalone checks can clear it. A named-check requirement is stateless —
+it is re-derived from current file content on every evaluation, with no reset
+bookkeeping. Returning to the session baseline produces `not-applicable`;
+partial evidence can never produce `complete`.
 
 ### `verification`
 

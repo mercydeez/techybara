@@ -339,12 +339,18 @@ describe("named-check config validation", () => {
     expect(issues.some((i) => i.issue.includes("duplicate"))).toBe(true);
   });
 
-  it("never throws on a missing or malformed config file", () => {
+  it("never throws on a missing config file, and returns no checks/issues", () => {
     expect(() => loadCheckDefinitions(dir)).not.toThrow();
+    expect(loadCheckDefinitions(dir)).toEqual({ checks: [], issues: [] });
+  });
+
+  it("never throws on a malformed config file, but surfaces it as a document-level issue rather than silence (see test/config-invalid.test.ts)", () => {
     mkdirSync(join(dir, ".techybara"), { recursive: true });
     writeFileSync(join(dir, ".techybara", "config.json"), "not json");
     expect(() => loadCheckDefinitions(dir)).not.toThrow();
-    expect(loadCheckDefinitions(dir)).toEqual({ checks: [], issues: [] });
+    const { checks, issues } = loadCheckDefinitions(dir);
+    expect(checks).toEqual([]);
+    expect(issues).toEqual([{ id: "<config>", issue: "config file is not valid JSON" }]);
   });
 });
 

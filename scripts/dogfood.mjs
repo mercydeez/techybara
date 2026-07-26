@@ -282,7 +282,16 @@ try {
   tb(["receipt", "--ok"], bash("npm test"));
   tb(["receipt", "--ok"], bash("npm run typecheck"));
   const stop8 = tb(["report", "--hook"], { ...hookBase, hook_event_name: "Stop" });
-  check("standalone checks complete the contract", stop8.includes("Contract: ✓ complete (test, typecheck)"), stop8);
+  // Category evidence has no ordering guarantee against a later same-turn edit
+  // (see docs/decisions/0002-named-checks-as-contract-primitive.md), so a
+  // category-only contract renders the honest "~ observed" label, never an
+  // unqualified checkmark. Turn 8b below proves the ordering-proof named-check
+  // path, which DOES earn the unqualified checkmark.
+  check(
+    "standalone category checks complete the contract, labeled 'observed' not an unqualified checkmark",
+    stop8.includes("Contract: ~ observed (test, typecheck)") && !stop8.includes("Contract: ✓ complete"),
+    stop8,
+  );
   const verified = spawnSync(process.execPath, [cli, "verify", "--json"], {
     cwd: repo,
     encoding: "utf8",
@@ -291,6 +300,73 @@ try {
   check("verify exits 0 for a complete active session", verified.status === 0, verified.stderr);
   const verifiedDoc = JSON.parse(verified.stdout);
   check("verify emits the portable completion verdict", verifiedDoc.completion?.status === "complete", verified.stdout);
+  check(
+    "verify's JSON reports the weaker 'observed' evidence strength for a category-only contract",
+    verifiedDoc.completion?.evidenceStrength === "observed",
+    JSON.stringify(verifiedDoc.completion),
+  );
+
+  // --- 8b. Named checks: the ordering-proof completion-contract path --------
+  // This is the milestone this dogfood addition exists to cover: techybara
+  // run/next, and named-check freshness feeding the completion contract, are
+  // otherwise exercised only by src-importing vitest tests, never through the
+  // packaged CLI (see docs/roadmap.md P1-5).
+  console.log("\ndogfood: turn 8b — named checks (verification freshness)");
+  const preCheckConfig = JSON.parse(readFileSync(join(repo, ".techybara", "config.json"), "utf8"));
+  const writeConfig = (overrides) =>
+    writeFileSync(
+      join(repo, ".techybara", "config.json"),
+      JSON.stringify({ ...preCheckConfig, ...overrides }, null, 2),
+    );
+  writeConfig({
+    requiredChecks: ["app:build"],
+    checks: [
+      {
+        id: "app:build",
+        category: "build",
+        command: `"${process.execPath}" -e "process.exit(0)"`,
+        inputs: ["app.js"],
+      },
+    ],
+  });
+
+  const runOut = tb(["run", "app:build"]);
+  check("techybara run executes the named check and reports it passed", /✓ app:build passed/.test(runOut), runOut);
+
+  const nextDoc = JSON.parse(tb(["next", "--json"]));
+  const appCheck = nextDoc.checks.find((c) => c.checkId === "app:build");
+  check("techybara next reports the check fresh right after running it", appCheck?.state === "fresh", JSON.stringify(appCheck));
+  check("techybara next exits 0 when every configured check is fresh", nextDoc.ready === true, JSON.stringify(nextDoc));
+
+  const stop8b = tb(["report", "--hook"], { ...hookBase, hook_event_name: "Stop" });
+  check(
+    "a named-check-only contract DOES render an unqualified checkmark (ordering-proof)",
+    stop8b.includes("Contract: ✓ complete (app:build)"),
+    stop8b,
+  );
+
+  // Edit the check's OWN scoped file WITHOUT re-running it — the exact case
+  // category evidence gets wrong. A named check must reopen: this is the
+  // false-green P0-1 fixed, proven end-to-end through the installed package.
+  writeFileSync(join(repo, "app.js"), "console.log(3);\n");
+  const stop8c = tb(["report", "--hook"], { ...hookBase, hook_event_name: "Stop" });
+  check(
+    "editing the check's scope after a pass reopens the contract, unlike category evidence",
+    stop8c.includes("Contract: ✗ incomplete") && stop8c.includes("app:build"),
+    stop8c,
+  );
+  check("the banner names the file that invalidated it", stop8c.includes("app.js"), stop8c);
+
+  const verifyAfterEdit = spawnSync(process.execPath, [cli, "verify"], { cwd: repo, encoding: "utf8" });
+  check("verify exits 1 once the named check goes stale", verifyAfterEdit.status === 1, `exit ${verifyAfterEdit.status}`);
+
+  tb(["run", "app:build"]);
+  const stop8d = tb(["report", "--hook"], { ...hookBase, hook_event_name: "Stop" });
+  check("re-running the check clears the contract again", stop8d.includes("Contract: ✓ complete (app:build)"), stop8d);
+
+  // Restore the category-based contract so every later section (which assumes
+  // test/typecheck are required) keeps behaving exactly as before this block.
+  writeConfig({ requiredChecks: ["test", "typecheck"] });
 
   // --- 8. Non-verification commands leave nothing behind ---------------------
   const receiptsDir = join(repo, ".techybara", "sessions", SID, "receipts");

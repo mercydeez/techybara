@@ -57,7 +57,14 @@ afterEach(() => {
 });
 
 describe("completion contract configuration", () => {
-  it("is opt-in and validates the closed category vocabulary", () => {
+  it("is opt-in, dedupes, and is not restricted to the category vocabulary at load time", () => {
+    // requiredChecks accepts named-check ids alongside categories (see
+    // docs/decisions/0002-named-checks-as-contract-primitive.md) — whether an
+    // id actually resolves to a category, a configured check, or neither is
+    // decided at evaluation time in report/contract.ts, not here. Rejecting
+    // the whole array for one unresolvable id (the old behavior) would
+    // silently revert a config with a typo back to "no contract configured" —
+    // exactly the class of bug this replaces.
     expect(loadConfig(dir).requiredChecks).toEqual([]);
 
     mkdirSync(join(dir, ".techybara"), { recursive: true });
@@ -69,9 +76,9 @@ describe("completion contract configuration", () => {
 
     writeFileSync(
       join(dir, ".techybara", "config.json"),
-      JSON.stringify({ requiredChecks: ["test", "deploy"] }),
+      JSON.stringify({ requiredChecks: ["test", "backend:integration"] }),
     );
-    expect(loadConfig(dir).requiredChecks).toEqual([]);
+    expect(loadConfig(dir).requiredChecks).toEqual(["test", "backend:integration"]);
   });
 
   it("updates only requiredChecks and preserves unrelated config keys", () => {
@@ -128,8 +135,15 @@ describe("completion contract lifecycle", () => {
       status: "complete",
       pending: [],
       satisfied: ["test", "typecheck"],
+      // Category-only evidence is never ordering-proof against a later edit
+      // in the same turn (see test/contract-named-checks.test.ts's P0-1
+      // regression test) — the contract still reports "complete" for
+      // backward compatibility, but is honest about the weaker evidence
+      // strength rather than rendering an unqualified checkmark.
+      evidenceStrength: "observed",
     });
-    expect(complete.oneLine).toContain("Contract: ✓ complete");
+    expect(complete.oneLine).toContain("Contract: ~ observed");
+    expect(complete.oneLine).not.toContain("Contract: ✓ complete");
     expect(complete.markdown).toContain("## Completion contract");
     expect(complete.markdown).toContain("Complete");
   });

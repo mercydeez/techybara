@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-import { appendFileSync, existsSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, realpathSync, statSync } from "node:fs";
+import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION } from "./version.js";
 import { diagnoseHooks, init, uninstall } from "./init.js";
 import {
   loadCheckDefinitions,
   loadConfig,
+  loadConfigWithStatus,
   VERIFICATION_CATEGORIES,
   writeRequiredChecks,
 } from "./config.js";
@@ -889,16 +891,22 @@ async function cmdStatus(): Promise<number> {
   const lines: string[] = [`TechyBara ${VERSION}`];
   lines.push(`  git:    ${hasGit ? "available" : "NOT FOUND — TechyBara cannot verify anything"}`);
   lines.push(`  repo:   ${top ?? "not a git repository — hooks will safely no-op"}`);
-  const required = top ? loadConfig(top).requiredChecks : [];
-  lines.push(
-    `  contract: ${
-      top
-        ? required.length > 0
-          ? `requires ${required.join(", ")}`
-          : "disabled (optional: techybara contract --require test,typecheck)"
-        : "not available outside a repository"
-    }`,
-  );
+  const configStatus = top ? loadConfigWithStatus(top) : null;
+  if (configStatus?.invalid) {
+    lines.push(`  config: unreadable (${configStatus.invalid})`);
+    lines.push(`  contract: unknown — config is unreadable, running on defaults`);
+  } else {
+    const required = configStatus?.config.requiredChecks ?? [];
+    lines.push(
+      `  contract: ${
+        top
+          ? required.length > 0
+            ? `requires ${required.join(", ")}`
+            : "disabled (optional: techybara contract --require test,typecheck)"
+          : "not available outside a repository"
+      }`,
+    );
+  }
   if (diag.healthy) {
     const where = diag.target.durability === "project-local" ? "project-local, durable" : "external install";
     lines.push(`  hooks:  installed and healthy (${where})`);
@@ -912,9 +920,47 @@ async function cmdStatus(): Promise<number> {
   return 0;
 }
 
-function cmdUninstall(args: readonly string[]): number {
+/**
+ * Resolve where init/uninstall should actually operate: the git repository
+ * top-level, not necessarily process.cwd(). Claude Code reads project
+ * settings (and sets ${CLAUDE_PROJECT_DIR}) at the repo root, so installing
+ * from a subdirectory previously wrote hooks/config somewhere Claude Code
+ * would never read — a silent no-op install that reported success. Outside a
+ * git repository (or with git unavailable) there is no top-level to resolve
+ * to, so cwd is used as-is; TechyBara safely no-ops there regardless.
+ */
+/**
+ * True when two paths name the same directory on disk. git normalizes to
+ * forward slashes on every platform while process.cwd() uses the OS-native
+ * separator, so path.resolve() alone isn't enough — on at least one observed
+ * Windows CI runner, git's resolved path and process.cwd()'s also differed in
+ * case (e.g. a username segment's casing) for the SAME directory, which a
+ * plain string compare (even normalized) treats as different. realpath
+ * queries the filesystem for each path's canonical on-disk form, which
+ * resolves both the separator and the casing question at once. Falls back to
+ * a normalized string compare if either path can't be resolved (should not
+ * happen here — both are directories the caller already confirmed exist).
+ */
+function sameDirectory(a: string, b: string): boolean {
+  try {
+    return realpathSync.native(a) === realpathSync.native(b);
+  } catch {
+    return resolvePath(a) === resolvePath(b);
+  }
+}
+
+async function resolveInstallRoot(cwd: string): Promise<string> {
+  const top = await getToplevel(cwd);
+  if (top && !sameDirectory(top, cwd)) {
+    process.stdout.write(`Installing at the repository root: ${top}\n`);
+  }
+  return top ?? cwd;
+}
+
+async function cmdUninstall(args: readonly string[]): Promise<number> {
   const purge = args.includes("--purge");
-  const result = uninstall({ cwd: process.cwd(), purge });
+  const cwd = await resolveInstallRoot(process.cwd());
+  const result = uninstall({ cwd, purge });
   if (result.error) {
     process.stderr.write(`techybara: ${result.error}\n`);
     return 1;
@@ -931,9 +977,10 @@ function selfCliPath(): string {
   return fileURLToPath(new URL("./cli.js", import.meta.url));
 }
 
-function cmdInit(args: readonly string[]): number {
+async function cmdInit(args: readonly string[]): Promise<number> {
   const dryRun = args.includes("--dry-run");
-  const result = init({ cwd: process.cwd(), cliPath: selfCliPath(), dryRun });
+  const cwd = await resolveInstallRoot(process.cwd());
+  const result = init({ cwd, cliPath: selfCliPath(), dryRun });
 
   if (result.error) {
     process.stderr.write(`techybara: ${result.error}\n`);
