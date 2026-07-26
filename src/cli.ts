@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { appendFileSync, existsSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, realpathSync, statSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION } from "./version.js";
@@ -929,13 +929,29 @@ async function cmdStatus(): Promise<number> {
  * git repository (or with git unavailable) there is no top-level to resolve
  * to, so cwd is used as-is; TechyBara safely no-ops there regardless.
  */
+/**
+ * True when two paths name the same directory on disk. git normalizes to
+ * forward slashes on every platform while process.cwd() uses the OS-native
+ * separator, so path.resolve() alone isn't enough — on at least one observed
+ * Windows CI runner, git's resolved path and process.cwd()'s also differed in
+ * case (e.g. a username segment's casing) for the SAME directory, which a
+ * plain string compare (even normalized) treats as different. realpath
+ * queries the filesystem for each path's canonical on-disk form, which
+ * resolves both the separator and the casing question at once. Falls back to
+ * a normalized string compare if either path can't be resolved (should not
+ * happen here — both are directories the caller already confirmed exist).
+ */
+function sameDirectory(a: string, b: string): boolean {
+  try {
+    return realpathSync.native(a) === realpathSync.native(b);
+  } catch {
+    return resolvePath(a) === resolvePath(b);
+  }
+}
+
 async function resolveInstallRoot(cwd: string): Promise<string> {
   const top = await getToplevel(cwd);
-  // git normalizes to forward slashes on every platform; process.cwd() uses
-  // the OS-native separator. Compare through path.resolve() so a Windows cwd
-  // that IS the repo root doesn't spuriously look "moved" over a slash-style
-  // mismatch alone.
-  if (top && resolvePath(top) !== resolvePath(cwd)) {
+  if (top && !sameDirectory(top, cwd)) {
     process.stdout.write(`Installing at the repository root: ${top}\n`);
   }
   return top ?? cwd;
