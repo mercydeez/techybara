@@ -238,18 +238,21 @@ open and block everything after Phase 1.
 
 ### P1-7: `techybara task start|status` ship undocumented, consumed by nothing
 
-- **Problem:** Commit `db793de` (branch `scope-guard-pr1`) added `core/task.ts`,
-  `core/workspace.ts`, and `task start`/`task status` to `COMMANDS`/`USAGE`. The
-  consuming command (`techybara scope`, stated in the commit message as "PR2") does not
-  exist. The commands are absent from README, absent from `CHANGELOG.md [Unreleased]`,
-  and absent from `scripts/dogfood.mjs`.
-- **User impact:** None today for users on `main` — this branch is not merged into
-  `main`. Flagged so it isn't merged in this state.
-- **Decision:** Frozen unmerged per this session's product decision (see ADR-0003). This
-  branch's P0 work (P0-1, P0-2) is cut from `main` before this commit, deliberately.
-  Upstream `origin/main` has since merged it as PR #19 — reconciling that merge with this
-  branch's fixes is a rebase this branch will owe before landing, tracked here rather
-  than solved silently.
+- **Problem:** Commit `85792b4` (merged upstream as PR #19, originally developed on
+  branch `scope-guard-pr1`) added `core/task.ts`, `core/workspace.ts`, and
+  `task start`/`task status` to `COMMANDS`/`USAGE`. The consuming command
+  (`techybara scope`, stated in the original commit message as "PR2") does not exist.
+  The commands are absent from README, absent from `CHANGELOG.md [Unreleased]`, and
+  (until this pass added it) absent from `scripts/verify-pack.mjs`'s required-dist list;
+  still absent from `scripts/dogfood.mjs`.
+- **User impact:** A user who runs `techybara task start` gets a working command with no
+  documented purpose and no visible payoff — it writes state nothing else reads yet.
+- **History:** Originally frozen unmerged on this branch (see ADR-0003) while it was cut
+  from `main` before this commit, specifically so the P0-1/P0-2 evidence fixes weren't
+  gated on an unrelated, unfinished feature. `origin/main` merged it independently as
+  PR #19; this branch has since been rebased onto that `origin/main`, so Scope Guard is
+  now part of this branch's history too. ADR-0003 is marked superseded, not the finding
+  itself — the undocumented/untested-in-dogfood state below is still real and still open.
 - **Proposed solution (future):** Either finish `techybara scope` (PR2) so the shipped
   state has a consumer, document it, and add dogfood coverage — or don't merge task
   state ahead of its consumer next time.

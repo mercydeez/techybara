@@ -43,6 +43,10 @@ const REQUIRED_DIST = [
   "dist/report/evidence.js",
   "dist/report/freshness.js",
   "dist/report/execcheck.js",
+  // Scope Guard capture engine + task lifecycle: shipping without these would
+  // silently break `techybara task start`/`task status`.
+  "dist/core/task.js",
+  "dist/core/workspace.js",
 ];
 const MIN_DIST_JS = 10; // a nearly-empty dist/ must fail loudly, not ship silently
 

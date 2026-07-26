@@ -2,7 +2,18 @@
 
 ## Status
 
-Accepted (2026-07-26, this session).
+Superseded (2026-07-26, same session). The freeze below was a *local* holding
+pattern for cutting this branch's P0/P1 work cleanly; it was never a proposal
+to hold back the already-open Scope Guard PR itself. `origin/main` merged that
+PR (`85792b4`, #19) independently, and this branch has since been rebased onto
+that `origin/main` — so as of this commit, Scope Guard is no longer frozen out
+of this branch's history. The reconciliation cost flagged below has been paid.
+What's still true and still open: `techybara task start`/`task status` remain
+undocumented (no README/CHANGELOG entry) and untested through the packaged
+dogfood harness — tracked as roadmap P1-7, now simply "on this branch" rather
+than "on a branch this one hasn't merged."
+
+## Original decision record (2026-07-26, earlier the same session)
 
 ## Context
 

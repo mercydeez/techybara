@@ -27,8 +27,8 @@ src/core/
   category.ts               Ordered path -> FileCategory risk table
   session.ts                active-session.json read/write
   fsutil.ts                 Atomic writes, state-path safety, O_EXCL lock
-  workspace.ts               Full-universe filesystem capture (Scope Guard; unmerged, see below)
-  task.ts                    Scope Guard task lifecycle (unmerged, see below)
+  workspace.ts               Full-universe filesystem capture (Scope Guard PR1; see below)
+  task.ts                    Scope Guard task lifecycle (PR1; see below)
 
 src/report/
   run.ts                    Stop-hook orchestrator: lock, baseline, capture-once-diff-twice,
@@ -46,10 +46,11 @@ src/report/
 knows Claude Code's hook JSON shape. Everything under `core/` and `report/` is
 agent-agnostic by construction — no other file imports Claude Code-specific types.
 
-**`core/workspace.ts` and `core/task.ts`** ship on the `scope-guard-pr1` branch, not on
-`main` at time of writing. They are complete, tested code with no consumer: the command
-that would use them (`techybara scope`) does not exist yet. See
-[`roadmap.md`](./roadmap.md) and ADR-0003.
+**`core/workspace.ts` and `core/task.ts`** are complete, tested code with no consumer
+yet: the command that would use them (`techybara scope`) does not exist. Merged upstream
+as PR #19 ("PR1 of the Scope Guard MVP"), so they're present on `main` — but `task
+start`/`task status` remain undocumented in README/CHANGELOG and untested through
+`scripts/dogfood.mjs`. See [`roadmap.md`](./roadmap.md) P1-7 and ADR-0003.
 
 ## Two evidence systems
 
