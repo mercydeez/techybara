@@ -161,9 +161,7 @@ export function loadConfigWithStatus(top: string): {
 }
 
 function stringArray(value: unknown): string[] | undefined {
-  return Array.isArray(value) && value.every((v) => typeof v === "string")
-    ? (value as string[])
-    : undefined;
+  return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : undefined;
 }
 
 export const VERIFICATION_CATEGORIES: readonly VerificationCategory[] = [
@@ -188,7 +186,7 @@ export const VERIFICATION_CATEGORIES: readonly VerificationCategory[] = [
  */
 function requiredChecksArray(value: unknown): string[] | undefined {
   if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) return undefined;
-  const cleaned = (value as string[]).map((v) => v.trim()).filter((v) => v.length > 0);
+  const cleaned = value.map((v) => v.trim()).filter((v) => v.length > 0);
   return [...new Set(cleaned)];
 }
 

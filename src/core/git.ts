@@ -17,7 +17,7 @@ async function git(cwd: string, args: string[]): Promise<Buffer> {
     maxBuffer: MAX_BUFFER,
     windowsHide: true,
   });
-  return stdout as unknown as Buffer;
+  return stdout;
 }
 
 /** True if git is callable at all on this machine. */

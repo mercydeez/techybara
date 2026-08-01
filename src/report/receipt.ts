@@ -395,7 +395,7 @@ function parseReceipt(raw: string): Receipt | null {
     const p = JSON.parse(raw) as Partial<Receipt>;
     if (p.version !== RECEIPT_VERSION) return null;
     if (typeof p.category !== "string" || typeof p.at !== "string") return null;
-    if (!VERIFICATION_CATEGORIES.includes(p.category as VerificationCategory)) return null;
+    if (!VERIFICATION_CATEGORIES.includes(p.category)) return null;
     const atMs = Date.parse(p.at);
     if (!Number.isFinite(atMs)) return null;
     // Normalize before lexical sorting and turn-boundary comparison.

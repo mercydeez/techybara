@@ -46,7 +46,7 @@ describe("JSON report schema", () => {
   it("has a stable top-level shape a consumer can rely on", async () => {
     await writeBaseline(dir, SID);
     writeFileSync(join(dir, "package.json"), '{"name":"x"}\n');
-    writeReceipt(dir, SID, { category: "test", masked: false }, { succeeded: true });
+    writeReceipt(dir, SID, { category: "test", maskedBy: null }, { succeeded: true });
     const res = await runReport(dir, SID);
     const doc = buildJsonReport(res, SID, "2026-01-01T00:00:00.000Z", res.baselineAt);
 
@@ -92,8 +92,8 @@ describe("JSON report schema", () => {
   it("reports verification per turn and per session, worst outcome per category", async () => {
     await writeBaseline(dir, SID);
     writeFileSync(join(dir, "a.txt"), "a1\n");
-    writeReceipt(dir, SID, { category: "test", masked: false }, { succeeded: true });
-    writeReceipt(dir, SID, { category: "test", masked: false }, { succeeded: false });
+    writeReceipt(dir, SID, { category: "test", maskedBy: null }, { succeeded: true });
+    writeReceipt(dir, SID, { category: "test", maskedBy: null }, { succeeded: false });
     const res = await runReport(dir, SID);
     const doc = buildJsonReport(res, SID, "t", res.baselineAt);
 
