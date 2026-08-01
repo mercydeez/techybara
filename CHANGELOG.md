@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-08-01
+
 ### Fixed
 - **Completion contracts no longer render an unqualified `✓ complete` for
   category-only evidence.** A category requirement (`test`, `typecheck`, …) is
@@ -15,7 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ordering against. This was previously invisible: the contract still reports
   `complete` (non-breaking, same exit codes), but now carries an explicit
   `evidenceStrength: "observed"` and the banner reads
-  `Contract: ~ observed (…) — ordering vs this turn's edits unproven` instead
+  `Contract: ? observed (…) — ordering vs this turn's edits unproven` instead
   of a plain checkmark. See `docs/decisions/0002-named-checks-as-contract-primitive.md`.
 - **A `.techybara/config.json` that exists but fails to parse is no longer
   indistinguishable from no config at all.** Previously a malformed config
@@ -40,6 +42,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and `init` reported success. Both commands now resolve the repo root first
   and print `Installing at the repository root: <path>` when that differs
   from the invoking directory.
+- **Six defects caught by newly-added static analysis**, not by the (already
+  green) test suite: an untyped hook argument in `src/init.ts` silently read
+  as `any` instead of `unknown` (an `Array.isArray` TypeScript-narrowing
+  quirk), four dead type assertions in `src/config.ts`/`src/core/git.ts`/
+  `src/core/task.ts`/`src/report/receipt.ts` left over from an earlier type
+  shape, and a test fixture asserting a `masked` field that doesn't exist on
+  `Classification` (the real field is `maskedBy`) — silently a no-op because
+  `test/` was excluded from `tsc` entirely until this release.
+- **Stop-hook banner: a live sensitive-path change now leads the line**
+  instead of trailing after five lower-priority facts, and the
+  degraded/"partial" case states that once instead of a leading tag *and* a
+  restated "verification limited" at the end of the same line.
+- The `Contract` fragment's weaker "observed" (ordering-unproven) state now
+  reuses the same `✓ / ✗ / ?` vocabulary `Verification` already uses, instead
+  of a fourth glyph (`~`) for the same underlying "not fully trustworthy"
+  concept.
+- Long pending-check and unresolved-requirement-id lists in the banner are now
+  capped with `(+N more)`, matching the cap already applied to sensitive paths.
+
+### Changed
+- **`src/cli.ts` (1,018 lines) split into `src/commands/{init,report,receipt,
+  contract,check,task,status}.ts`** behind a small `shared.ts` for
+  cross-command helpers. `cli.ts` is now ~110 lines of pure command routing.
+  No behavior change.
+- **The Stop-hook banner's "Next" line surfaces exactly one priority-ordered
+  action** instead of every applicable action joined with semicolons — a
+  five-item todo list was not actionable.
+- **README cut from 612 to ~155 lines.** Reference material moved into
+  dedicated docs: `docs/limits.md`, `docs/configuration.md`,
+  `docs/named-checks.md`, `docs/completion-contracts.md`, `docs/privacy.md`.
+- `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, and `SECURITY.md` moved into
+  `.github/` (GitHub recognizes community-health files there); `PRODUCT.md`
+  renamed to `docs/product-thesis.md`.
+- `assets/techybara.png` is no longer shipped in the npm package; the README
+  references it via GitHub's raw URL instead.
 
 ### Added
 - **Named checks can now be required by the completion contract.**
@@ -63,7 +100,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `docs/cli-reference.md`, `docs/adapter-contract.md`,
   `docs/testing-strategy.md`, and `docs/decisions/` (with ADR-0001 through
   ADR-0004) — canonical planning documents from a full repository audit.
-- `SECURITY.md`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`.
+- `SECURITY.md`, `CODE_OF_CONDUCT.md` (now living in `.github/`).
+- `docs/engineering-notes.md` — first-person rationale for the
+  observed-lifecycle-events design, the two-evidence-systems mistake, and the
+  README claim-audit practice.
+- ESLint and Prettier, wired into CI; test files are now type-checked too
+  (`tsconfig.test.json`).
+- `.github/dependabot.yml` for npm and GitHub Actions updates.
 
 ## [0.4.0] - 2026-07-23
 
@@ -308,7 +351,8 @@ no change attribution, symlinks skipped in the protected scan, and more). See
 [What TechyBara cannot see](./README.md#what-techybara-cannot-see) rather than
 duplicating them here.
 
-[Unreleased]: https://github.com/mercydeez/techybara/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mercydeez/techybara/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mercydeez/techybara/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mercydeez/techybara/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mercydeez/techybara/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/mercydeez/techybara/compare/v0.2.0...v0.2.1
