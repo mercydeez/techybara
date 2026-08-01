@@ -7,7 +7,7 @@ codebase that understands Claude Code's hook JSON shape — everything under `co
 `report/` is agent-agnostic by construction, which is what makes a second adapter
 possible in principle. But there is no `AdapterCapabilities` type, no declaration
 mechanism, and no conformance test suite, because a single real adapter is not enough
-information to design a good abstraction from. Per `PRODUCT.md`'s roadmap guardrails,
+information to design a good abstraction from. Per `product-thesis.md`'s roadmap guardrails,
 Gemini CLI is planned as the next adapter specifically to validate this architecture
 before it's formalized further — do not build the general adapter SDK before that.
 
@@ -52,7 +52,7 @@ per the brief's guidance not to design this in a vacuum:
   this, and TechyBara does not claim it (see `threat-model.md`).
 
 A weaker adapter must produce weaker evidence, never pretend to equivalent guarantees.
-This principle exists in `PRODUCT.md`/the audit brief today with nothing yet enforcing
+This principle exists in `product-thesis.md`/the audit brief today with nothing yet enforcing
 it in code, because there is nothing to enforce it *against*.
 
 ## Conformance testing

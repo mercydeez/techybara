@@ -4,7 +4,7 @@ Derived from the Phase 0 truth audit (2026-07-26) of `main`@`9584ad8`. Ranked P0
 complexity is S/M/L/XL, not a time estimate. "Release-blocking" means it must land
 before the next version bump communicates a trust claim the code doesn't back up.
 
-Phases (see also `PRODUCT.md`'s roadmap guardrails, which this must not contradict):
+Phases (see also `product-thesis.md`'s roadmap guardrails, which this must not contradict):
 
 - **Phase 0 — truth audit** (this document, `docs/architecture.md`, `docs/evidence-model.md`, `docs/threat-model.md`) — done.
 - **Phase 1 — evidence-engine hardening** — P0-1, P0-2, P1-6 below.
@@ -16,8 +16,10 @@ Phases (see also `PRODUCT.md`'s roadmap guardrails, which this must not contradi
 - **Phase 7 — PR and CI receipts** — not started.
 - **Phase 8 — ecosystem and team policy** — not started.
 
-No later phase starts while a P0 in an earlier phase is open. Currently: P0-1 and P0-2 are
-open and block everything after Phase 1.
+No later phase starts while a P0 in an earlier phase is open. **P0-1 and P0-2 are
+closed** (`9fb063f`, unreleased — see `CHANGELOG.md`'s `[Unreleased]` section); their
+entries below are kept with a `Status:` line rather than deleted, so the reasoning stays
+readable next to the fix. Phase 1's remaining open item is P1-7.
 
 ---
 
@@ -25,6 +27,10 @@ open and block everything after Phase 1.
 
 ### P0-1: Within-turn ordering — a check that passed before an edit satisfies the contract
 
+- **Status: FIXED** in `9fb063f` (unreleased). Named-check freshness is now a first-class
+  contract requirement; category-only requirements are labeled `evidenceStrength: "observed"`
+  instead of rendering an unqualified `✓ complete`. Regression coverage:
+  `test/contract-named-checks.test.ts`.
 - **Problem:** `evaluateContract()` (`report/contract.ts:81-102`) resets `pending` when
   the turn has any file change, then clears a category from `pending` if `summarize()`
   finds a `success` receipt anywhere in `turnReceipts` — with no check that the receipt's
@@ -71,6 +77,10 @@ open and block everything after Phase 1.
 
 ### P0-2: A broken `.techybara/config.json` silently disables all policy
 
+- **Status: FIXED** in `9fb063f` (unreleased). `readConfigDocument()` now returns a
+  three-way `absent | invalid | ok` result; an invalid config produces a visible partial
+  report, `techybara status` reports `config: unreadable`, and `techybara next` exits `1`.
+  Regression coverage: `test/config-invalid.test.ts`.
 - **Problem:** `loadConfig()` (`config.ts:71-74`) returns hardcoded defaults on any
   `JSON.parse` failure. `loadCheckDefinitions()` (`config.ts:325-328`) independently
   returns `{checks: [], issues: []}` on the same failure. Both are indistinguishable from
@@ -270,11 +280,11 @@ open and block everything after Phase 1.
   `sessions/` / `cache/` ignored) needs a migration design — existing users' `config.json`
   currently lives inside the ignored tree — before any code moves. Complexity **M**,
   needs a dedicated ADR before implementation, not a drive-by fix.
-- **Missing community-health files.** No `SECURITY.md` (added this pass), no
-  `CODE_OF_CONDUCT.md` (added this pass), no `GOVERNANCE.md` (added this pass, minimal —
-  single maintainer, stated as such). Security reporting previously lived only inside a
-  `CONTRIBUTING.md` section GitHub doesn't recognize as a security policy; now superseded
-  by `SECURITY.md`. Complexity **S**, done this pass.
+- ~~**Missing community-health files.**~~ Done: `SECURITY.md` and `CODE_OF_CONDUCT.md`
+  live in `.github/` (GitHub recognizes both there). `GOVERNANCE.md` was added and later
+  removed — a single-maintainer project's governance is "there is one maintainer,"
+  which `.github/CONTRIBUTING.md` already states; a separate file was process without
+  substance.
 - **No `techybara doctor`.** `status` checks git/repo/hooks/contract configuration but
   never performs an end-to-end write+read+hook round-trip, so a broken hook and a quiet
   healthy turn currently look identical from the outside. Complexity **M**.

@@ -29,7 +29,7 @@ monorepo now would add tooling overhead (workspace config, cross-package version
 publish orchestration) without a second consumer to justify it.
 
 Revisit this decision when either becomes true: (a) a second adapter (Gemini CLI, per
-`PRODUCT.md`'s planned order) needs to depend on `core`/`schema` without depending on the
+`../product-thesis.md`'s planned order) needs to depend on `core`/`schema` without depending on the
 Claude-specific CLI, or (b) an external consumer wants to import the evidence engine
 without installing the CLI binary.
 

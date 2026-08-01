@@ -25,6 +25,7 @@ Run these before pushing (they mirror CI):
 ```bash
 npm ci
 npm run typecheck
+npm run lint
 npm run build
 npm test
 npm run verify-pack   # when packaging or the files list could change

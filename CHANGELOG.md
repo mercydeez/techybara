@@ -209,7 +209,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   privacy, and uninstall isolation. Wired into `ci-gate` on Linux and Windows.
 - `npm run verify-pack` as an alias for the existing packaging check.
 - `.claude/settings.json` is now committed, so maintainers dogfood TechyBara on
-  TechyBara. See [CONTRIBUTING.md](CONTRIBUTING.md#dogfooding).
+  TechyBara. See [CONTRIBUTING.md](.github/CONTRIBUTING.md#dogfooding).
 
 ### Changed
 

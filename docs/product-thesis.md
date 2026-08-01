@@ -90,6 +90,28 @@ Engineering completeness is not product validation. Measure:
 One documented prevented bad merge is stronger evidence than a large feature
 count.
 
+### What dogfooding actually found
+
+The numbers below are n=1 (this repo's own development) and are reported as
+that, not dressed up as more:
+
+- **911 npm downloads/month, 0 issues filed.** No external usage signal yet —
+  the honest read is that distribution, not the product, is the current
+  constraint.
+- **One real catch, on this repo.** Auditing README's 141 claims against
+  `src/` found that `techybara verify` could report `✓ complete` for a turn
+  where the agent edited a file *after* its last passing test run — the
+  precise failure this tool exists to prevent, shipped in v0.4.0. Every test
+  passed the whole time, because the tests asserted the behavior that was
+  built, not the behavior that was promised. Fixed (see
+  `decisions/0002-named-checks-as-contract-primitive.md` and the roadmap's
+  P0-1 entry); the durable lesson is that a test suite can't catch a claim
+  the tests were never told about.
+
+The remaining validation step below is unmet: five agent-heavy developers,
+twenty inspected sessions. Until then this is a well-engineered hypothesis,
+not a validated product.
+
 ## Roadmap guardrails
 
 Next work should be driven by observed user sessions, in this order:

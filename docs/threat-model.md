@@ -74,4 +74,4 @@ deletes the lock file directly bypasses it entirely.
 
 ## Reporting a vulnerability
 
-See [`SECURITY.md`](../SECURITY.md).
+See [`SECURITY.md`](../.github/SECURITY.md).
