@@ -15,13 +15,9 @@ import { readFileSync, rmSync } from "node:fs";
 // The package.json "files" allowlist should yield only these. Anything packed
 // that is not one of these is a forbidden leak.
 const isAllowed = (p) =>
-  p === "package.json" ||
-  p === "README.md" ||
-  p === "LICENSE" ||
-  p === "assets/techybara.png" ||
-  p.startsWith("dist/");
+  p === "package.json" || p === "README.md" || p === "LICENSE" || p.startsWith("dist/");
 
-const REQUIRED = ["package.json", "README.md", "LICENSE", "assets/techybara.png"];
+const REQUIRED = ["package.json", "README.md", "LICENSE"];
 // Stable dist entry points that must always be present; a missing one means a
 // broken/partial build. (Not an exhaustive list — new modules don't break this.)
 const REQUIRED_DIST = [
@@ -29,6 +25,16 @@ const REQUIRED_DIST = [
   "dist/init.js",
   "dist/report/run.js",
   "dist/core/snapshot.js",
+  // Command modules: shipping without these would break their command entirely
+  // while `npm test` (which imports src/, not dist/) would keep passing.
+  "dist/commands/init.js",
+  "dist/commands/report.js",
+  "dist/commands/receipt.js",
+  "dist/commands/contract.js",
+  "dist/commands/check.js",
+  "dist/commands/task.js",
+  "dist/commands/status.js",
+  "dist/commands/shared.js",
   // Trust Receipts: shipping without these would silently disable verification
   // receipts, risk classification, or the machine-readable report.
   "dist/report/receipt.js",

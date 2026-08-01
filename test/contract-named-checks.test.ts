@@ -76,7 +76,7 @@ describe("P0-1 regression: a category success observed before a same-turn edit i
     expect(result.completion?.status).toBe("complete"); // unchanged exit-code behavior
     expect(result.completion?.evidenceStrength).toBe("observed"); // the honesty fix
     expect(result.oneLine).not.toMatch(/✓ complete/);
-    expect(result.oneLine).toMatch(/~ observed/);
+    expect(result.oneLine).toMatch(/\? observed/);
     expect(result.oneLine).toMatch(/ordering.*unproven/);
     expect(result.oneLine).toMatch(/define named checks for a provable contract/);
     expect(result.markdown).toMatch(/category evidence only/);

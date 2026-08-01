@@ -53,12 +53,13 @@ function receiptsFragment(receipts: readonly Receipt[]): string {
     .join(" · ");
 }
 
-const MAX_INLINE_PATHS = 3;
+const MAX_INLINE_ITEMS = 3;
 
-/** Keep the Stop message readable even when many sensitive paths changed. */
-function inlinePaths(paths: readonly string[]): string {
-  const shown = paths.slice(0, MAX_INLINE_PATHS);
-  const remaining = paths.length - shown.length;
+/** Keep the Stop message readable regardless of list length — sensitive
+ * paths, pending checks, and unresolved requirement ids all use this. */
+function capList(items: readonly string[]): string {
+  const shown = items.slice(0, MAX_INLINE_ITEMS);
+  const remaining = items.length - shown.length;
   return `${shown.join(", ")}${remaining > 0 ? ` (+${remaining} more)` : ""}`;
 }
 
@@ -105,76 +106,89 @@ export function renderOneLine(
     hasUnverifiedReceipt;
   if (!hasReportableEvidence) return null;
 
+  // Severity-first: a live secret-path change is the one fact a reader must
+  // never scroll past, so it leads every other segment.
+  const segments: string[] = [];
+  if (turn.protectedPaths.length > 0) {
+    segments.push(`⚠️ Sensitive paths changed this turn: ${capList(turn.protectedPaths)}`);
+  }
+
   // "Turn" = files differing from the end of the previous turn.
-  // "Session" = the end-state diff from the session baseline.
-  let line = `🦫 Turn: ${describeChanges(turn)}`;
-  line +=
+  // "Session" = the end-state diff from the session baseline — a distinct,
+  // cumulative fact even when it numerically matches Turn (e.g. turn 1),
+  // so it's always shown rather than guessed to be redundant.
+  segments.push(`Turn: ${describeChanges(turn)}`);
+  segments.push(
     session.changes.length === 0
-      ? ` · Session: no files differ from baseline`
-      : ` · Session: ${plural(session.changes.length, "file")} ${
+      ? `Session: no files differ from baseline`
+      : `Session: ${plural(session.changes.length, "file")} ${
           session.changes.length === 1 ? "differs" : "differ"
-        } from baseline`;
+        } from baseline`,
+  );
 
   if (completion?.status === "complete") {
-    line +=
+    segments.push(
       completion.evidenceStrength === "exact"
-        ? ` · Contract: ✓ complete (${completion.required.join(", ")})`
-        : ` · Contract: ~ observed (${completion.required.join(", ")}) — ordering vs this turn's edits unproven`;
+        ? `Contract: ✓ complete (${capList(completion.required)})`
+        : `Contract: ? observed (${capList(completion.required)}) — ordering vs this turn's edits unproven`,
+    );
   } else if (completion?.status === "incomplete") {
     const reason = completion.evidencePartial
       ? "evidence is partial"
-      : `missing: ${completion.pending.map((id) => pendingDetail(id, namedCheckById)).join(", ")}`;
-    line += ` · Contract: ✗ incomplete — ${reason}`;
+      : `missing: ${capList(completion.pending.map((id) => pendingDetail(id, namedCheckById)))}`;
+    segments.push(`Contract: ✗ incomplete — ${reason}`);
   }
 
   const verification = receiptsFragment(turnReceipts);
   if (verification) {
-    line += ` · Verification: ${verification}`;
+    segments.push(`Verification: ${verification}`);
   } else if (turn.changes.length > 0) {
-    line += ` · Verification: not observed`;
+    segments.push(`Verification: not observed`);
   }
 
-  // Only repeat sensitive paths when they changed in THIS turn. The complete
-  // session-wide list remains in `techybara report`; repeating it on every later
-  // turn creates alert fatigue and makes a stale warning look newly urgent.
-  if (turn.protectedPaths.length > 0) {
-    line += ` · ⚠️ Sensitive paths changed this turn: ${inlinePaths(turn.protectedPaths)}`;
-  }
-  if (session.headChanged) {
-    line += ` · ⚠️ history moved`;
-  }
-  if (partial) {
-    // A degraded delta is a partial verification; say so plainly rather than
-    // dressing it up as a normal success.
-    line = `🦫 ⚠️ Partial report — ${line.replace(/^🦫 /, "")} · verification limited`;
-  }
+  if (session.headChanged) segments.push(`⚠️ history moved`);
 
-  const outcomes = summarize(turnReceipts);
-  const next: string[] = [];
-  if (outcomes.some((s) => s.outcome === "fail")) next.push("review failed checks");
-  if (outcomes.some((s) => s.outcome === "unknown")) {
-    next.push("re-run unknown checks as standalone commands");
-  }
-  if (turn.protectedPaths.length > 0) {
-    next.push("review sensitive-path changes (contents are not retained or shown)");
-  }
-  if (session.headChanged) next.push("review Git history movement");
-  if (partial) next.push("review the partial-report notes");
-  if (completion?.status === "incomplete" && completion.pending.length > 0) {
-    next.push(`run required checks: ${completion.pending.join(", ")}`);
-  }
+  // A degraded delta is a partial verification; say so once, up front, rather
+  // than restating it again at the end of the same line.
+  const line = partial
+    ? `🦫 ⚠️ Partial report — ${segments.join(" · ")}`
+    : `🦫 ${segments.join(" · ")}`;
+
+  const next = nextAction(turn, session, turnReceipts, completion, partial);
+  return next ? `${line}\n↳ Next: ${next} · Details: \`techybara report\`` : line;
+}
+
+/** Exactly one next action, highest-priority first — a semicolon-joined list
+ * of five different fixes is not actionable, it's a todo dump. */
+function nextAction(
+  turn: SessionDelta,
+  session: SessionDelta,
+  turnReceipts: readonly Receipt[],
+  completion: CompletionEvaluation | undefined,
+  partial: boolean,
+): string | null {
+  if (partial) return "review the partial-report notes";
   if (completion?.unresolvedRequirements && completion.unresolvedRequirements.length > 0) {
-    next.push(
-      `fix unresolved required check id(s) — matches neither a category nor a configured check: ${completion.unresolvedRequirements.join(", ")}`,
-    );
+    return `fix unresolved required check id(s) — matches neither a category nor a configured check: ${capList(completion.unresolvedRequirements)}`;
   }
+  const outcomes = summarize(turnReceipts);
+  if (outcomes.some((s) => s.outcome === "fail")) return "review failed checks";
+  if (outcomes.some((s) => s.outcome === "unknown")) {
+    return "re-run unknown checks as standalone commands";
+  }
+  // A live secret-path change outranks a routine "you haven't run typecheck
+  // yet" reminder — it must never be silently dropped from the one Next slot.
+  if (turn.protectedPaths.length > 0) {
+    return "review sensitive-path changes (contents are not retained or shown)";
+  }
+  if (completion?.status === "incomplete" && completion.pending.length > 0) {
+    return `run required checks: ${capList(completion.pending)}`;
+  }
+  if (session.headChanged) return "review Git history movement";
   if (completion?.status === "complete" && completion.evidenceStrength === "observed") {
-    next.push("define named checks for a provable contract");
+    return "define named checks for a provable contract";
   }
-
-  return next.length > 0
-    ? `${line}\n↳ Next: ${next.join("; ")} · Details: \`techybara report\``
-    : line;
+  return null;
 }
 
 const KIND_LABEL: Record<string, string> = {

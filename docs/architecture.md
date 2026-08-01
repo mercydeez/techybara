@@ -8,11 +8,22 @@ proves, and [`roadmap.md`](./roadmap.md) for what's planned but not built.
 ## Module map
 
 ```
-src/cli.ts              Command dispatch (init/uninstall/snapshot/report/receipt/
-                         contract/verify/run/next/task/status), argv parsing, watchdogs
+src/cli.ts              Command routing table + argv-command dispatch only (~110 lines);
+                         each command's implementation lives in src/commands/
 src/init.ts              Hook install/uninstall/diagnose; writes .claude/settings.json
 src/config.ts             TechyBaraConfig load/defaults + named-check (CheckDefinition) parsing
 src/version.ts            VERSION constant, hand-synced with package.json
+
+src/commands/
+  shared.ts                flagValue/invalidFlags argv helpers, safeLogError, resolveSessionId,
+                            selfCliPath — shared by two or more command modules
+  init.ts                   cmdInit, cmdUninstall + repo-root resolution
+  report.ts                 cmdSnapshot, cmdReport — the two hook-invoked, timing-critical commands
+  receipt.ts                cmdReceipt — the PostToolUse/PostToolUseFailure hot path
+  contract.ts               cmdContract, cmdVerify
+  check.ts                  cmdRun, cmdNext (named-check freshness)
+  task.ts                   cmdTask (start/status) — Scope Guard, see below
+  status.ts                 cmdStatus
 
 src/hooks/adapter.ts       The ONLY module that speaks Claude Code's hook protocol
 
