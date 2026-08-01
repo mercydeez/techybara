@@ -10,7 +10,6 @@ import {
   unclaimedReceipts,
   summarize,
   hasUnverified,
-  type Receipt,
   type StoredReceipt,
 } from "../src/report/receipt.js";
 import { receiptsDir } from "../src/core/paths.js";

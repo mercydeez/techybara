@@ -142,7 +142,7 @@ describe("completion contract lifecycle", () => {
       // strength rather than rendering an unqualified checkmark.
       evidenceStrength: "observed",
     });
-    expect(complete.oneLine).toContain("Contract: ~ observed");
+    expect(complete.oneLine).toContain("Contract: ? observed");
     expect(complete.oneLine).not.toContain("Contract: ✓ complete");
     expect(complete.markdown).toContain("## Completion contract");
     expect(complete.markdown).toContain("Complete");

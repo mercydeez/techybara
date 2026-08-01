@@ -289,7 +289,7 @@ try {
   // path, which DOES earn the unqualified checkmark.
   check(
     "standalone category checks complete the contract, labeled 'observed' not an unqualified checkmark",
-    stop8.includes("Contract: ~ observed (test, typecheck)") && !stop8.includes("Contract: ✓ complete"),
+    stop8.includes("Contract: ? observed (test, typecheck)") && !stop8.includes("Contract: ✓ complete"),
     stop8,
   );
   const verified = spawnSync(process.execPath, [cli, "verify", "--json"], {

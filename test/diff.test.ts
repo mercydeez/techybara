@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { computeDelta, deltaFingerprint } from "../src/core/diff.js";
 import { renderOneLine, renderMarkdown } from "../src/report/render.js";
 import type { Snapshot, SnapshotEntry } from "../src/core/types.js";
+import type { CompletionEvaluation } from "../src/report/contract.js";
 
 function e(hash: string | null, xy: string, mode?: string): SnapshotEntry {
   return { hash, xy, ...(mode ? { mode } : {}) };
@@ -238,6 +239,22 @@ describe("renderOneLine", () => {
     expect(line).toContain("Details: `techybara report`");
   });
 
+  it("picks exactly one Next action when several conditions apply at once", () => {
+    const d = computeDelta(snap({}), snap({ ".env": e("x", "??") }), {
+      isProtected: (p) => p === ".env",
+    });
+    // A failed check AND a sensitive-path change both apply this turn — a
+    // semicolon-joined todo list is not actionable, so only the
+    // higher-priority failure should surface.
+    const line = renderOneLine(d, d, [
+      { version: 1, category: "test", outcome: "fail", at: "2026-07-13T00:00:01.000Z" },
+    ])!;
+    const nextLine = line.split("\n")[1]!;
+    expect(nextLine).toContain("review failed checks");
+    expect(nextLine).not.toContain("review sensitive-path changes");
+    expect(nextLine.split(";").length).toBe(1);
+  });
+
   it("explains legacy unknown receipts that have no stored reason", () => {
     const d = computeDelta(snap({}), snap({ "a.txt": e("y", "??") }));
     const line = renderOneLine(d, d, [
@@ -275,6 +292,24 @@ describe("renderOneLine", () => {
     const line = renderOneLine(d, d)!;
     expect(line).toContain("(+1 more)");
     expect(line).not.toContain("auth/key.pem");
+  });
+
+  it("caps a long pending-checks list in the Contract fragment", () => {
+    const d = computeDelta(snap({}), snap({ "a.txt": e("y", "??") }));
+    const completion: CompletionEvaluation = {
+      status: "incomplete",
+      required: ["chk-a", "chk-b", "chk-c", "chk-d"],
+      satisfied: [],
+      pending: ["chk-a", "chk-b", "chk-c", "chk-d"],
+      failed: [],
+      unknown: [],
+      evidencePartial: false,
+      evidenceStrength: "observed",
+      unresolvedRequirements: [],
+    };
+    const line = renderOneLine(d, d, [], completion)!;
+    expect(line).toContain("(+1 more)");
+    expect(line).not.toContain("chk-d");
   });
 
   it("keeps a routine successful turn to one line", () => {

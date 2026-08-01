@@ -140,7 +140,7 @@ export function readActiveTask(top: string): Task | null {
     ) {
       return null;
     }
-    const baseline = parsed.baseline as Task["baseline"] | undefined;
+    const baseline = parsed.baseline;
     if (
       !baseline ||
       typeof baseline.manifestPath !== "string" ||

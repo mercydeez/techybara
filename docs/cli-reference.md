@@ -4,14 +4,39 @@ Generated from `src/cli.ts`'s actual routing table and flag parsing, not from th
 (which is user-facing and currently omits `task`, see `roadmap.md` P1-7). This is the
 exhaustive list.
 
+## Install
+
+Requirements: **Node.js ≥ 18.3** and **git**.
+
+```bash
+npm install --save-dev techybara
+npx techybara init
+```
+
+`init` roots each hook at `${CLAUDE_PROJECT_DIR}/node_modules/techybara/dist/cli.js`, so
+it survives npm cache cleanup and the project directory moving. It's additive and
+idempotent: registers `SessionStart`/`Stop`/`PostToolUse`/`PostToolUseFailure` hooks in
+`.claude/settings.json` without touching your existing hooks, writes a default
+`.techybara/config.json` if none exists, and adds `.techybara/` to `.gitignore`.
+
+A bare `npx techybara init` with no local install still works, but can only point hooks
+at a temporary npx cache path npm may delete at any time — it prints a warning when it
+has to do this. Install locally (above) or globally (`npm install -g techybara`) for a
+durable setup.
+
+Re-running `npx techybara init` after an upgrade migrates legacy hook entries in place
+without duplicating them; `techybara status` tells you if you still need to.
+
+## Command table
+
 `techybara -h|--help|help` and no-args both print usage and exit 0.
 `techybara -v|--version|version` prints the version and exits 0.
 An unrecognized command prints usage to stderr and exits **2**.
 
 | Command | Flags | Exit codes | Notes |
 |---|---|---|---|
-| `init` | `--dry-run` | 0, 1 (error) | Resolves `process.cwd()`, not git top-level — see roadmap P1-3. |
-| `uninstall` | `--purge` | 0, 1 | Same top-level caveat as `init`. `--purge` also removes `.techybara/`. |
+| `init` | `--dry-run` | 0, 1 (error) | Resolves the git repository top-level, not `process.cwd()` — see roadmap P1-3 (fixed). |
+| `uninstall` | `--purge` | 0, 1 | Same resolution as `init`. `--purge` also removes `.techybara/`. |
 | `status` | none | always 0 | The only liveness check that exists; not an end-to-end round-trip (see roadmap P2 `doctor` item). |
 | `snapshot` | `--hook`, `--session <id>` | always 0 | Hook-invoked; must never fail the session. |
 | `report` | `--hook`, `--json`, `--session <id>` | 0; 2 if `--json`+`--hook` combined; 1 on JSON error/timeout | `--hook` and `--json` are mutually exclusive output-channel modes. |

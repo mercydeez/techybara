@@ -83,7 +83,7 @@ describe("hook registration (exec form)", () => {
     init({ cwd: dir, cliPath: "C:/old/techybara/dist/cli.js", dryRun: false });
     init({ cwd: dir, cliPath: "C:/new/techybara/dist/cli.js", dryRun: false });
     expect(ourArgs("PostToolUse")).toHaveLength(1);
-    expect(ourArgs("PostToolUse")[0][0]).toBe("C:/new/techybara/dist/cli.js");
+    expect(ourArgs("PostToolUse")[0]![0]).toBe("C:/new/techybara/dist/cli.js");
   });
 });
 

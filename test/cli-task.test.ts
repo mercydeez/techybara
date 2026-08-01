@@ -80,7 +80,7 @@ describe("techybara task (end-to-end)", () => {
     const status = await capture(() => run(["task", "status"]));
     expect(status.code).toBe(0);
     expect(status.out).toMatch(/Active task: Fix padding/);
-    expect(status.out).toMatch(/allow  \+   src\/\*\*/);
+    expect(status.out).toMatch(/allow {2}\+ {3}src\/\*\*/);
   });
 
   it("task status --json is parseable and reflects the active task", async () => {

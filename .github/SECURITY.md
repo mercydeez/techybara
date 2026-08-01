@@ -20,8 +20,8 @@ channel, or reach the maintainer through their GitHub profile, and share specifi
 privately from there.
 
 You should expect an initial response within a few days. This is a single-maintainer
-project (see `GOVERNANCE.md`) — please be patient, and feel free to follow up if you
-haven't heard back after a week.
+project — please be patient, and feel free to follow up if you haven't heard back
+after a week.
 
 ## What's in scope
 

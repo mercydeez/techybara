@@ -257,10 +257,13 @@ function ownedHandler(hook: unknown): OwnedHandler | null {
 
   // Exec form: command "node", first arg a TechyBara CLI path.
   if (h.command === "node" && Array.isArray(h.args) && h.args.length >= 1) {
-    const cli = h.args[0];
+    // Array.isArray narrows to any[], not unknown[] — cast once so every read
+    // of an element stays `unknown` instead of silently being `any`.
+    const args = h.args as unknown[];
+    const cli = args[0];
     if (typeof cli === "string" && isTechyBaraCliPath(cli)) {
       // Non-string args become "" so they match no sub (malformed, but ours).
-      const argv = (h.args.slice(1) as unknown[]).map((a) => (typeof a === "string" ? a : ""));
+      const argv = args.slice(1).map((a) => (typeof a === "string" ? a : ""));
       return { form: "exec", cliRef: cli, argv, sub: subForArgv(argv), type: h.type };
     }
     return null;
