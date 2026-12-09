@@ -46,7 +46,7 @@ Being clear about the edges is part of the tool.
   rejected without a receipt.
 - **It doesn't show line-level diffs.** It reports *which* files changed and which
   are protected. Use `git diff` for line detail.
-- **It is not a defense against an adversarial agent.** TechyBara is observe-only; an
+- **It is not a defense against an adversarial agent.** TechyBara observes, and at most asks Claude to run a check; an
   agent with shell access could alter TechyBara's own config or state. It's built to
   catch the *unnoticed*, not the *hostile*.
 - **Symlinks are not followed** during the protected-path scan.

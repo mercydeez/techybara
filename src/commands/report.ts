@@ -1,10 +1,16 @@
 import { safeSessionId } from "../core/paths.js";
 import { writeBaseline } from "../core/snapshot.js";
 import { writeActiveSession } from "../core/session.js";
-import { emitSystemMessage, installWatchdog, readHookInput } from "../hooks/adapter.js";
+import { emitBlock, emitSystemMessage, installWatchdog, readHookInput } from "../hooks/adapter.js";
 import { runReport } from "../report/run.js";
 import { buildJsonError, buildJsonReport } from "../report/json.js";
-import { flagValue, resolveSessionId, safeLogError } from "./shared.js";
+import { renderBlockReason, renderPrReceipt } from "../report/render.js";
+import { flagValue, resolveSessionId, safeLogError, selfCliPath } from "./shared.js";
+
+/** How Claude should invoke this exact install: works for local, global and linked installs alike. */
+function selfInvocation(): string {
+  return `node "${selfCliPath().replace(/\\/g, "/")}"`;
+}
 
 /**
  * SessionStart hook: capture the baseline. Reads the session id + cwd from the
@@ -54,8 +60,10 @@ async function snapshotBody(args: readonly string[]): Promise<number> {
 
 /**
  * Stop hook (fires every turn): report what changed since the baseline. Emits a
- * compact systemMessage only when something changed since the last report.
- * Always exits 0 — critically, never 2, which would block Claude from stopping.
+ * compact systemMessage only when something changed since the last report. When
+ * the turn changed files and an enforced contract is unmet, it instead returns a
+ * JSON block decision (once per stop — see emitBlock) so Claude runs the checks.
+ * Always exits 0 — never 2.
  */
 export async function cmdReport(args: readonly string[]): Promise<number> {
   const json = args.includes("--json");
@@ -64,6 +72,10 @@ export async function cmdReport(args: readonly string[]): Promise<number> {
   // better than silently letting one corrupt the other.
   if (json && args.includes("--hook")) {
     process.stderr.write(`techybara: --json cannot be combined with --hook\n`);
+    return 2;
+  }
+  if (args.includes("--pr") && (json || args.includes("--hook"))) {
+    process.stderr.write(`techybara: --pr cannot be combined with --json or --hook\n`);
     return 2;
   }
   const sessionIdForTimeout = safeSessionId(flagValue(args, "--session") ?? "manual");
@@ -136,6 +148,14 @@ async function reportBody(args: readonly string[], json: boolean): Promise<numbe
     }
 
     if (isHook) {
+      const block =
+        res.enforce && !hook?.stopHookActive
+          ? renderBlockReason(res.turn, res.completion, res.namedCheckResults, selfInvocation())
+          : null;
+      if (block) {
+        emitBlock(block, res.oneLine);
+        return 0;
+      }
       if (res.status === "reported" && res.oneLine) {
         emitSystemMessage(res.oneLine);
       } else if (res.status === "baseline-missing") {
@@ -167,7 +187,13 @@ async function reportBody(args: readonly string[], json: boolean): Promise<numbe
         process.stderr.write(`techybara: no baseline for this session yet (re-established now)\n`);
         break;
       default:
-        if (res.markdown) process.stdout.write(res.markdown);
+        if (args.includes("--pr") && res.session) {
+          process.stdout.write(
+            renderPrReceipt(res.session, res.completion, res.namedCheckResults, res.sessionReceipts),
+          );
+        } else if (res.markdown) {
+          process.stdout.write(res.markdown);
+        }
     }
     return 0;
   } catch (err) {

@@ -22,7 +22,6 @@ src/commands/
   receipt.ts                cmdReceipt — the PostToolUse/PostToolUseFailure hot path
   contract.ts               cmdContract, cmdVerify
   check.ts                  cmdRun, cmdNext (named-check freshness)
-  task.ts                   cmdTask (start/status) — Scope Guard, see below
   status.ts                 cmdStatus
 
 src/hooks/adapter.ts       The ONLY module that speaks Claude Code's hook protocol
@@ -38,8 +37,6 @@ src/core/
   category.ts               Ordered path -> FileCategory risk table
   session.ts                active-session.json read/write
   fsutil.ts                 Atomic writes, state-path safety, O_EXCL lock
-  workspace.ts               Full-universe filesystem capture (Scope Guard PR1; see below)
-  task.ts                    Scope Guard task lifecycle (PR1; see below)
 
 src/report/
   run.ts                    Stop-hook orchestrator: lock, baseline, capture-once-diff-twice,
@@ -57,11 +54,8 @@ src/report/
 knows Claude Code's hook JSON shape. Everything under `core/` and `report/` is
 agent-agnostic by construction — no other file imports Claude Code-specific types.
 
-**`core/workspace.ts` and `core/task.ts`** are complete, tested code with no consumer
-yet: the command that would use them (`techybara scope`) does not exist. Merged upstream
-as PR #19 ("PR1 of the Scope Guard MVP"), so they're present on `main` — but `task
-start`/`task status` remain undocumented in README/CHANGELOG and untested through
-`scripts/dogfood.mjs`. See [`roadmap.md`](./roadmap.md) P1-7 and ADR-0003.
+Scope Guard (`task start`/`task status`, PR #19) was removed in 0.5.0: it shipped with no
+consumer. See [`roadmap.md`](./roadmap.md) P1-7.
 
 ## Two evidence systems
 
@@ -105,12 +99,14 @@ Stop hook
      7. evaluateContract()          (report/contract.ts)
      8. renderOneLine() / renderMarkdown()   (report/render.ts)
      9. write report.md, advance checkpoint.json
-  -> emit { systemMessage } on stdout, always exit 0
+  -> emit { systemMessage } on stdout — or, when the turn changed files and an
+     enforced contract is unmet, { decision: "block", reason } so Claude runs the
+     checks (at most once per stop, via stop_hook_active). Always exit 0.
 ```
 
-`techybara run <check-id>` and `techybara next` are a parallel, manually-invoked path
-that never touches this Stop-hook flow today — see ADR-0002 for why that's a P0 finding,
-not a design choice.
+`techybara run <check-id>` records the evidence a named-check requirement needs; with
+enforcement on, the block reason tells Claude to run exactly that command. `techybara next`
+is the read-only view of the same freshness state.
 
 ## Trust boundaries
 
@@ -159,6 +155,6 @@ not a design choice.
   `hooks/adapter.ts` understands events at all, and it understands exactly Claude Code's
   shape.
 - No adapter capability declaration, because there is exactly one adapter.
-- No `techybara doctor`, no `techybara inspect`, no `techybara export`, no observe/enforce
-  mode split. `techybara status` is the only liveness check that exists today, and it
+- No `techybara doctor`, no `techybara inspect`, no `techybara export`. Enforcement is one
+  config flag (`enforce`), not a separate mode. `techybara status` is the only liveness check that exists today, and it
   checks installation health, not an end-to-end write/read/hook round-trip.

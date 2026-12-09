@@ -32,6 +32,23 @@ export type FileCategory =
 // alternatives are listed individually. `**/` compiles to zero-or-more path
 // segments, so `**/x` matches both `x` and `a/b/x`; a bare `x` would match the
 // repo root only. Always prefix with `**/` unless a root-only match is intended.
+const TEST_GLOBS: readonly string[] = [
+  "**/*.test.*",
+  "**/*.spec.*",
+  "**/*_test.*",
+  "**/test_*.*",
+  "test/**",
+  "tests/**",
+  "spec/**",
+  "**/__tests__/**",
+];
+
+/**
+ * True for any test-looking path, regardless of table order — unlike
+ * categoryOf, which files `src/auth/login.test.ts` under "auth".
+ */
+export const isTestPath: (path: string) => boolean = compileGlobs(TEST_GLOBS);
+
 const CATEGORY_TABLE: readonly (readonly [FileCategory, readonly string[]])[] = [
   [
     "dependency",
@@ -91,19 +108,7 @@ const CATEGORY_TABLE: readonly (readonly [FileCategory, readonly string[]])[] = 
     "auth",
     ["**/auth/**", "**/authn/**", "**/authz/**", "**/*auth*", "**/login/**", "**/oauth/**"],
   ],
-  [
-    "test",
-    [
-      "**/*.test.*",
-      "**/*.spec.*",
-      "**/*_test.*",
-      "**/test_*.*",
-      "test/**",
-      "tests/**",
-      "spec/**",
-      "**/__tests__/**",
-    ],
-  ],
+  ["test", TEST_GLOBS],
   [
     "config",
     [

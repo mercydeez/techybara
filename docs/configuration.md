@@ -22,9 +22,14 @@ out of the box:
   "ignorePaths": [".git/**", "node_modules/**", ".techybara/**", "dist/**", "build/**"],
   "maxFileSizeMB": 5,
   "maxFiles": 2000,
-  "requiredChecks": []
+  "requiredChecks": [],
+  "enforce": true
 }
 ```
+
+When `init` finds a test command (`package.json` `scripts.test`, pytest, `go.mod`,
+`Cargo.toml`) and can track its files exactly, it also writes a `tests` named check
+and sets `"requiredChecks": ["tests"]`. `init --no-contract` skips that.
 
 - **`protectedPaths`** — globs surfaced loudly and hashed directly, *even when
   gitignored* (this is how a `.env` change is caught). Protected files are exempt
@@ -38,6 +43,10 @@ out of the box:
 - **`requiredChecks`** — optional completion contract. Configure it safely with
   `techybara contract --require test,typecheck` rather than editing JSON by hand.
   See [completion-contracts.md](completion-contracts.md).
+- **`enforce`** — when a turn changed files and a required check is still pending,
+  the Stop hook sends Claude back once to run it instead of only reporting. No effect
+  while `requiredChecks` is empty. Set `false` for report-only. See
+  [completion-contracts.md](completion-contracts.md#enforcement).
 - **`maxFileSizeMB`** — non-protected files larger than this are noted as changed
   using size+mtime instead of a content hash. This is partial evidence and is
   reported as such.

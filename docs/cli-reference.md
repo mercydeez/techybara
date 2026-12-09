@@ -1,8 +1,7 @@
 # CLI reference
 
-Generated from `src/cli.ts`'s actual routing table and flag parsing, not from the README
-(which is user-facing and currently omits `task`, see `roadmap.md` P1-7). This is the
-exhaustive list.
+Generated from `src/cli.ts`'s actual routing table and flag parsing, not from the README.
+This is the exhaustive list.
 
 ## Install
 
@@ -35,18 +34,16 @@ An unrecognized command prints usage to stderr and exits **2**.
 
 | Command | Flags | Exit codes | Notes |
 |---|---|---|---|
-| `init` | `--dry-run` | 0, 1 (error) | Resolves the git repository top-level, not `process.cwd()` — see roadmap P1-3 (fixed). |
+| `init` | `--dry-run`, `--no-contract` | 0, 1 (error) | Resolves the git repository top-level, not `process.cwd()` — see roadmap P1-3 (fixed). |
 | `uninstall` | `--purge` | 0, 1 | Same resolution as `init`. `--purge` also removes `.techybara/`. |
 | `status` | none | always 0 | The only liveness check that exists; not an end-to-end round-trip (see roadmap P2 `doctor` item). |
 | `snapshot` | `--hook`, `--session <id>` | always 0 | Hook-invoked; must never fail the session. |
-| `report` | `--hook`, `--json`, `--session <id>` | 0; 2 if `--json`+`--hook` combined; 1 on JSON error/timeout | `--hook` and `--json` are mutually exclusive output-channel modes. |
+| `report` | `--hook`, `--json`, `--pr`, `--session <id>` | 0; 2 if `--json`/`--pr` combined with each other or `--hook`; 1 on JSON error/timeout | `--hook`, `--json` and `--pr` are mutually exclusive output modes. `--pr` prints a short Markdown receipt for a PR description. |
 | `receipt` | `--ok`, `--fail`, `--session <id>` | always 0 | No-op if both or neither of `--ok`/`--fail` given. |
 | `contract` | `--require <csv>`, `--clear` | 0, 1 (write fail), 2 (bad args/not a repo) | Categories only today; named-check ids land with roadmap P0-1. |
 | `verify` | `--json`, `--session <id>` | 0 complete/not-applicable, 1 incomplete, 2 not-configured/not-evaluable | The CI gate command. |
 | `run <check-id>` | positional id, `--session <id>` | passes through the child's exit code; 1 storage-error; 2 config-error | Only module that spawns a check's command. |
 | `next` | `--json`, `--session <id>` | 0 all-fresh-or-none-configured, 1 any non-fresh, 2 not-a-repo | Read-only; never writes evidence. |
-| `task start` | `--title <t>` (required), `--allow <glob>`×N (≥1 required), `--review <glob>`×N, `--deny <glob>`×N, `--id <id>`, `--force` | 0, 2 on every failure kind | Scope Guard — ships on `scope-guard-pr1` only, unmerged (roadmap P1-7). |
-| `task status` | `--json` | 0 active, 2 no active task/not-a-repo | Same caveat. |
 
 ## Global argument-parsing rules
 

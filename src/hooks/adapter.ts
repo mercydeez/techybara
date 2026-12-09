@@ -6,8 +6,13 @@
 //  - Input: a JSON object on stdin with session_id, cwd, hook_event_name, and
 //    (for SessionStart) source.
 //  - Output: a JSON object on stdout; { systemMessage } is shown to the user.
-//  - Safety: a Stop hook that exits 2 *blocks Claude from stopping*. We must
-//    therefore always exit 0 and never emit a blocking status.
+//    On Stop, { decision: "block", reason } is shown to *Claude*, which keeps
+//    working instead of stopping. That is how an unmet completion contract
+//    reaches the one party that can fix it in seconds (see emitBlock).
+//  - Safety: we always exit 0 — never 2, whose stderr-driven block we can't
+//    shape. Blocking happens only through the JSON decision, and only when
+//    `stop_hook_active` is false, so Claude is sent back at most once per stop
+//    and can never be trapped in a loop.
 //
 // Observed Bash payloads, which the verification model depends on:
 //   `npm test` exiting 1 -> PostToolUseFailure, keys: session_id,
@@ -53,6 +58,8 @@ export interface HookPayload {
   toolUseId?: string;
   /** Claude Code's own measurement of how long the tool call took. */
   durationMs?: number;
+  /** Stop only: Claude is already continuing because a Stop hook blocked once. */
+  stopHookActive?: boolean;
 }
 
 function sanitize(parsed: unknown): HookPayload {
@@ -71,6 +78,7 @@ function sanitize(parsed: unknown): HookPayload {
     isInterrupt: typeof o.is_interrupt === "boolean" ? o.is_interrupt : undefined,
     toolUseId: typeof o.tool_use_id === "string" ? o.tool_use_id : undefined,
     durationMs: typeof o.duration_ms === "number" ? o.duration_ms : undefined,
+    stopHookActive: o.stop_hook_active === true,
   };
 }
 
@@ -154,6 +162,17 @@ export async function readHookInput(
 /** Emit a user-visible message to the current session. */
 export function emitSystemMessage(message: string): void {
   process.stdout.write(JSON.stringify({ systemMessage: message }));
+}
+
+/**
+ * Stop hook only: keep Claude working. `reason` is shown to Claude as its next
+ * instruction; `systemMessage` still reaches the user. Callers must check
+ * `stopHookActive` first — this function does not, so it stays a pure emitter.
+ */
+export function emitBlock(reason: string, systemMessage?: string | null): void {
+  process.stdout.write(
+    JSON.stringify({ decision: "block", reason, ...(systemMessage ? { systemMessage } : {}) }),
+  );
 }
 
 /**

@@ -59,7 +59,12 @@ export async function cmdUninstall(args: readonly string[]): Promise<number> {
 export async function cmdInit(args: readonly string[]): Promise<number> {
   const dryRun = args.includes("--dry-run");
   const cwd = await resolveInstallRoot(process.cwd());
-  const result = init({ cwd, cliPath: selfCliPath(), dryRun });
+  const result = init({
+    cwd,
+    cliPath: selfCliPath(),
+    dryRun,
+    contract: !args.includes("--no-contract"),
+  });
 
   if (result.error) {
     process.stderr.write(`techybara: ${result.error}\n`);
@@ -78,7 +83,12 @@ export async function cmdInit(args: readonly string[]): Promise<number> {
     process.stdout.write(`\nRe-run without --dry-run to apply.\n`);
   } else {
     process.stdout.write(`\n🦫 Done. TechyBara will report changes after each Claude Code turn.\n`);
-    process.stdout.write(`Optional completion gate: techybara contract --require test,typecheck\n`);
+    process.stdout.write(
+      result.contractCommand
+        ? `After changing files, Claude must pass \`${result.contractCommand}\` via \`techybara run tests\` before it finishes.\n` +
+            `Report-only instead: set "enforce": false in .techybara/config.json.\n`
+        : `Optional completion gate: techybara contract --require test,typecheck\n`,
+    );
   }
   return 0;
 }

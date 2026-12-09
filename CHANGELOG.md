@@ -6,6 +6,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **The agent now hears about an unmet contract, not just you.** When a turn
+  changed files and a required check is still pending, the Stop hook returns
+  Claude Code's `{"decision": "block", "reason": …}`: Claude is told which
+  checks are missing and what to run (`techybara run tests`, or "re-run without
+  the pipe"), and finishes only after that. Bounded: at most once per stop
+  (`stop_hook_active`), never on a turn that changed nothing, never for an
+  unresolved id or partial evidence, and the reason never carries command
+  output. On by default whenever `requiredChecks` is set; `"enforce": false`
+  makes it report-only. See `docs/completion-contracts.md#enforcement`.
+- **`init` sets up a test contract.** It detects the test command
+  (`package.json` `scripts.test`, pytest, `go test ./...`, `cargo test`),
+  confirms its file scope can be tracked exactly, and writes a `tests` named
+  check plus `"requiredChecks": ["tests"]`. `init --no-contract` skips it.
+  Existing configs are never touched.
+- **Changed test files are flagged.** When a test passed this session and
+  existing test files were modified or deleted, the banner, report and JSON
+  (`testFilesChanged`) say so — a green suite only proves the bar that exists
+  now. Added tests are not flagged; paths only, contents are never read.
+- **`techybara report --pr`** prints a short Markdown receipt for a pull
+  request: files by category, required checks, sensitive paths and changed
+  test files. `npx techybara report --pr | gh pr create --body-file -`.
+
+### Removed
+- `techybara task start|status` (Scope Guard, PR #19). It shipped with no
+  command that used it (roadmap P1-7).
+
 ## [0.4.1] - 2026-08-01
 
 ### Fixed

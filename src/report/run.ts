@@ -76,6 +76,8 @@ export interface ReportRunResult {
   completion?: CompletionEvaluation;
   /** Freshness of every currently-configured named check. */
   namedCheckResults?: FreshnessResult[];
+  /** Config `enforce`: the Stop hook may send Claude back to satisfy the contract. */
+  enforce?: boolean;
 }
 
 export interface ReportOptions extends CaptureOptions {
@@ -308,9 +310,17 @@ async function reportLocked(
     completion,
     namedCheckResults,
     markdown,
+    enforce: config.enforce,
   };
 
-  const oneLine = renderOneLine(turn, session, turnReceipts, completion, namedCheckResults);
+  const oneLine = renderOneLine(
+    turn,
+    session,
+    turnReceipts,
+    completion,
+    namedCheckResults,
+    sessionReceipts,
+  );
   if (!oneLine) {
     // The tree is back at (or never left) the session baseline. Clear the
     // suppression fingerprint so a later re-divergence — even one identical to
