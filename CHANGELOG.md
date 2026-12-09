@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-09
+
 ### Added
 - **The agent now hears about an unmet contract, not just you.** When a turn
   changed files and a required check is still pending, the Stop hook returns
@@ -378,7 +380,8 @@ no change attribution, symlinks skipped in the protected scan, and more). See
 [What TechyBara cannot see](./README.md#what-techybara-cannot-see) rather than
 duplicating them here.
 
-[Unreleased]: https://github.com/mercydeez/techybara/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/mercydeez/techybara/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mercydeez/techybara/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/mercydeez/techybara/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mercydeez/techybara/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mercydeez/techybara/compare/v0.2.1...v0.3.0
