@@ -15,7 +15,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
-import { defaultConfig } from "./config.js";
+import { defaultConfig, type CheckDefinition } from "./config.js";
+import { captureScope } from "./report/evidence.js";
 import {
   assertSafeStatePath,
   ensureSafeStateDirectory,
@@ -67,6 +68,8 @@ export interface InitOptions {
   cliPath: string;
   /** When true, compute changes but write nothing. */
   dryRun: boolean;
+  /** When false, never set up the default `tests` contract. Defaults to true. */
+  contract?: boolean;
 }
 
 export interface InitResult {
@@ -76,6 +79,71 @@ export interface InitResult {
   warnings: string[];
   /** Set when we refused to act (e.g. corrupt settings.json). */
   error?: string;
+  /** The test command a newly written `tests` contract runs, when one was set up. */
+  contractCommand?: string;
+}
+
+/** Id of the contract `init` writes; deliberately not a bare category name. */
+export const DEFAULT_CHECK_ID = "tests";
+
+const NODE_INPUTS = [
+  "**/*.js",
+  "**/*.mjs",
+  "**/*.cjs",
+  "**/*.jsx",
+  "**/*.ts",
+  "**/*.mts",
+  "**/*.cts",
+  "**/*.tsx",
+  "**/*.vue",
+  "**/*.svelte",
+  "package.json",
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+];
+
+/**
+ * The project's test command and the files it depends on, from the first
+ * marker found. Globs that match nothing are harmless: only a scope with no
+ * matches at all fails closed (see captureScope).
+ * ponytail: one marker, one command — monorepos and custom runners configure
+ * `checks` by hand (docs/named-checks.md).
+ */
+export function detectTestCheck(cwd: string): CheckDefinition | null {
+  const check = (command: string, inputs: string[]): CheckDefinition => ({
+    id: DEFAULT_CHECK_ID,
+    category: "test",
+    command,
+    cwd: ".",
+    inputs: [...inputs].sort(),
+    invalidators: [],
+    validity: { mode: "session" },
+  });
+  const pkg = readJsonFile(join(cwd, "package.json"));
+  if (pkg.ok && pkg.value && typeof pkg.value === "object") {
+    const scripts = (pkg.value as { scripts?: Record<string, unknown> }).scripts;
+    const test = scripts && typeof scripts === "object" ? scripts.test : undefined;
+    // npm init's placeholder always fails; it is not a test suite.
+    if (typeof test === "string" && test.trim() && !test.includes("no test specified")) {
+      return check("npm test", NODE_INPUTS);
+    }
+  }
+  const pyproject = join(cwd, "pyproject.toml");
+  if (
+    existsSync(join(cwd, "pytest.ini")) ||
+    existsSync(join(cwd, "conftest.py")) ||
+    (existsSync(pyproject) && readFileSync(pyproject, "utf8").includes("pytest"))
+  ) {
+    return check("pytest", ["**/*.py", "pyproject.toml", "setup.cfg", "requirements.txt"]);
+  }
+  if (existsSync(join(cwd, "go.mod"))) {
+    return check("go test ./...", ["**/*.go", "go.mod", "go.sum"]);
+  }
+  if (existsSync(join(cwd, "Cargo.toml"))) {
+    return check("cargo test", ["**/*.rs", "Cargo.toml", "Cargo.lock"]);
+  }
+  return null;
 }
 
 /**
@@ -395,8 +463,31 @@ export function init(opts: InitOptions): InitResult {
 
   // --- 2. Default config (never clobber an existing one) ---
   const configExists = existsSync(configPath);
+  const config: Record<string, unknown> = { ...defaultConfig() };
+  let contractCommand: string | undefined;
   if (!configExists) {
     changes.push(`Write default config to ${configPath}`);
+    const detected = opts.contract === false ? null : detectTestCheck(cwd);
+    if (detected) {
+      // Only require a check that can ever be proven fresh: a scope over the
+      // manifest cap or with symlinks would send Claude back every turn for nothing.
+      const capture = captureScope(cwd, detected);
+      if (capture.complete) {
+        const { id, category, command, inputs } = detected;
+        config.requiredChecks = [id];
+        config.checks = [{ id, category, command, cwd: ".", inputs }];
+        contractCommand = command;
+        changes.push(
+          `Require check "${id}" (\`${command}\`, ${capture.filesObserved} files in scope): ` +
+            "after changing files, Claude is asked to run it before finishing. Skip with --no-contract.",
+        );
+      } else {
+        warnings.push(
+          `No test contract set up: the "${detected.command}" scope can't be tracked exactly ` +
+            `(${capture.diagnostic ?? "incomplete scope"}). Configure "checks" by hand — see docs/named-checks.md.`,
+        );
+      }
+    }
   } else {
     changes.push(`Keep existing config at ${configPath} (unchanged)`);
   }
@@ -408,7 +499,7 @@ export function init(opts: InitOptions): InitResult {
   }
 
   if (dryRun) {
-    return { changes, wrote: false, warnings };
+    return { changes, wrote: false, warnings, contractCommand };
   }
 
   // --- Perform writes ---
@@ -417,14 +508,14 @@ export function init(opts: InitOptions): InitResult {
 
   ensureSafeStateDirectory(cwd, techybaraDir);
   if (!configExists) {
-    writeStateFileAtomic(cwd, configPath, JSON.stringify(defaultConfig(), null, 2) + "\n");
+    writeStateFileAtomic(cwd, configPath, JSON.stringify(config, null, 2) + "\n");
   }
 
   if (gitignoreNeedsEntry) {
     appendTechyBaraToGitignore(gitignorePath);
   }
 
-  return { changes, wrote: true, warnings };
+  return { changes, wrote: true, warnings, contractCommand };
 }
 
 export interface UninstallResult {

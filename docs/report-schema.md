@@ -85,6 +85,7 @@ on-disk state formats. It changes only when this shape changes incompatibly.
 | `session` | delta? | Changes since the **session baseline**. |
 | `completion` | object? | Current completion-contract verdict. Absent if the run never got that far. |
 | `verification` | object? | Observed verification. Absent if the run never got that far. |
+| `testFilesChanged` | object? | `{ modified: string[], deleted: string[] }` — present only when a test passed this session **and** existing test files were modified or deleted this session. Added test files never count. Additive within schema v1. |
 | `error` | string? | Present only when `status` is `error`. |
 
 On turn 1 there is no previous turn, so `turn` and `session` are identical.

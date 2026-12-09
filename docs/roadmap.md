@@ -9,11 +9,11 @@ Phases (see also `product-thesis.md`'s roadmap guardrails, which this must not c
 - **Phase 0 — truth audit** (this document, `docs/architecture.md`, `docs/evidence-model.md`, `docs/threat-model.md`) — done.
 - **Phase 1 — evidence-engine hardening** — P0-1, P0-2, P1-6 below.
 - **Phase 2 — Claude Code integration excellence** — P1-3, P1-4, P1-5 below.
-- **Phase 3 — CLI and terminal UX** — `doctor`, observe/enforce split (not started).
+- **Phase 3 — CLI and terminal UX** — observe/enforce split done in 0.5.0 (the `enforce` flag); `doctor` not started.
 - **Phase 4 — documentation and open-source quality** — SECURITY.md/CODE_OF_CONDUCT.md/GOVERNANCE.md (this pass), committable team config (P2).
 - **Phase 5 — performance and reliability** — no benchmarks exist yet; see `performance.md`.
 - **Phase 6 — portable adapter architecture** — not started; single adapter today.
-- **Phase 7 — PR and CI receipts** — not started.
+- **Phase 7 — PR and CI receipts** — `report --pr` done in 0.5.0; CI side not started.
 - **Phase 8 — ecosystem and team policy** — not started.
 
 No later phase starts while a P0 in an earlier phase is open. **P0-1 and P0-2 are
@@ -248,6 +248,8 @@ readable next to the fix. Phase 1's remaining open item is P1-7.
 
 ### P1-7: `techybara task start|status` ship undocumented, consumed by nothing
 
+- **Status: FIXED** in 0.5.0 by deletion: `core/task.ts`, `core/workspace.ts` and `commands/task.ts` are gone. Rebuild from PR #19 if `scope` is ever wanted.
+
 - **Problem:** Commit `85792b4` (merged upstream as PR #19, originally developed on
   branch `scope-guard-pr1`) added `core/task.ts`, `core/workspace.ts`, and
   `task start`/`task status` to `COMMANDS`/`USAGE`. The consuming command
@@ -288,8 +290,8 @@ readable next to the fix. Phase 1's remaining open item is P1-7.
 - **No `techybara doctor`.** `status` checks git/repo/hooks/contract configuration but
   never performs an end-to-end write+read+hook round-trip, so a broken hook and a quiet
   healthy turn currently look identical from the outside. Complexity **M**.
-- **Pruned-directory list duplicated in four files.** `config.ts:176`, `evidence.ts:49`,
-  `workspace.ts:41`, `protected.ts:21` all hardcode the same directory-name set with
+- **Pruned-directory list duplicated in three files.** `config.ts:176`, `evidence.ts:49`,
+  `protected.ts:21` all hardcode the same directory-name set with
   "KEEP IN SYNC" comments, accepted deliberately to avoid an import cycle. A drift here
   silently changes verification scope. Complexity **S** to extract into a leaf module
   with no cyclic imports (e.g. `core/constants.ts`) — worth doing opportunistically, not

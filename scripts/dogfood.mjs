@@ -512,6 +512,28 @@ try {
   check("state contains no file contents", !stateBlob.includes("console.log(2)"), "LEAK");
   check("state still records that .env changed", stateBlob.includes(".env"));
 
+  // --- 10b. Enforcement: Claude is sent back once per stop, never looped -----
+  // Its own session, so the turn counters the sections above rely on stay put.
+  console.log("\ndogfood: enforcement — block once per stop");
+  const eBase = { session_id: "dogfood-enforce", cwd: repo };
+  tb(["snapshot"], { ...eBase, hook_event_name: "SessionStart", source: "startup" });
+  writeFileSync(join(repo, "app.js"), "console.log('enforce');\n");
+  const blocked = JSON.parse(tb(["report", "--hook"], { ...eBase, hook_event_name: "Stop", stop_hook_active: false }));
+  check("an unmet contract after a change blocks the stop", blocked.decision === "block", JSON.stringify(blocked));
+  check(
+    "the block reason tells Claude which checks to run",
+    /have not passed since that change/.test(blocked.reason ?? "") && /typecheck/.test(blocked.reason ?? ""),
+    blocked.reason,
+  );
+  check(
+    "the user still gets the banner while Claude is sent back",
+    typeof blocked.systemMessage === "string" && blocked.systemMessage.includes("Contract: ✗ incomplete"),
+    JSON.stringify(blocked),
+  );
+  writeFileSync(join(repo, "app.js"), "console.log('enforce again');\n");
+  const again = JSON.parse(tb(["report", "--hook"], { ...eBase, hook_event_name: "Stop", stop_hook_active: true }) || "{}");
+  check("never blocks while stop_hook_active is set (no loops)", again.decision === undefined, JSON.stringify(again));
+
   // --- 11. uninstall leaves unrelated hooks alone ---------------------------
   console.log("\ndogfood: uninstall");
   tb(["uninstall"]);

@@ -33,6 +33,13 @@ export interface TechyBaraConfig {
    * `unresolvedRequirements`.
    */
   requiredChecks: string[];
+  /**
+   * When the turn changed files and a required check is still pending, the
+   * Stop hook sends Claude back (once) to run it instead of only telling the
+   * user. Has no effect while `requiredChecks` is empty, so configuring a
+   * contract is the opt-in; set false to keep the contract report-only.
+   */
+  enforce: boolean;
 }
 
 export const DEFAULT_PROTECTED_PATHS: readonly string[] = [
@@ -65,6 +72,7 @@ export function defaultConfig(): TechyBaraConfig {
     maxFileSizeMB: 5,
     maxFiles: 2000,
     requiredChecks: [],
+    enforce: true,
   };
 }
 
@@ -155,6 +163,7 @@ export function loadConfigWithStatus(top: string): {
       maxFileSizeMB: positiveNumber(r.maxFileSizeMB) ?? base.maxFileSizeMB,
       maxFiles: positiveNumber(r.maxFiles) ?? base.maxFiles,
       requiredChecks: requiredChecksArray(r.requiredChecks) ?? base.requiredChecks,
+      enforce: typeof r.enforce === "boolean" ? r.enforce : base.enforce,
     },
     invalid: null,
   };

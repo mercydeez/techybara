@@ -5,24 +5,23 @@ import { cmdSnapshot, cmdReport } from "./commands/report.js";
 import { cmdReceipt } from "./commands/receipt.js";
 import { cmdContract, cmdVerify } from "./commands/contract.js";
 import { cmdRun, cmdNext } from "./commands/check.js";
-import { cmdTask } from "./commands/task.js";
 import { cmdStatus } from "./commands/status.js";
 
 const USAGE = `techybara ${VERSION} — see what a Claude Code session actually changed.
 
 Usage:
-  techybara init [--dry-run]     Install TechyBara hooks into this project's .claude/settings.json
+  techybara init [--dry-run] [--no-contract]
+                                 Install hooks; require the detected test command after changes
   techybara uninstall [--purge]  Remove TechyBara hooks (--purge also deletes .techybara/ state)
   techybara snapshot             Capture a baseline of the working tree (run by the SessionStart hook)
   techybara report [--hook]      Show what changed since the baseline (run by the Stop hook)
   techybara report --json        Same, as machine-readable JSON on stdout (for agents and CI)
+  techybara report --pr          Short Markdown receipt for a pull-request description
   techybara receipt --ok|--fail  Record an observed verification (run by the PostToolUse hooks)
   techybara contract [options]   Configure required evidence (test, typecheck, lint, build, format, package)
   techybara verify [--json]      Check the active session contract; exits 1 when incomplete
   techybara run <check-id>       Run one named check (from .techybara/config.json "checks") and record scoped evidence
   techybara next [--json]        Show which named checks are fresh vs. stale/failed/unknown/missing/partial
-  techybara task start …         Start a Scope Guard task with approved path rules (--allow/--review/--deny)
-  techybara task status [--json] Show the active task and its rules
   techybara status               Explain whether TechyBara can run here (git present, in a repo, etc.)
 
 Flags:
@@ -41,7 +40,6 @@ type CommandName =
   | "verify"
   | "run"
   | "next"
-  | "task"
   | "status";
 
 const COMMANDS: readonly CommandName[] = [
@@ -54,7 +52,6 @@ const COMMANDS: readonly CommandName[] = [
   "verify",
   "run",
   "next",
-  "task",
   "status",
 ];
 
@@ -101,8 +98,6 @@ export async function run(argv: readonly string[]): Promise<number> {
       return cmdRun(rest);
     case "next":
       return cmdNext(rest);
-    case "task":
-      return cmdTask(rest);
     case "status":
       return cmdStatus();
   }

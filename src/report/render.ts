@@ -1,7 +1,7 @@
 // Rendering: turn a turn delta + session delta + verification receipts into
 // (a) a compact summary for the Stop hook's systemMessage, and (b) a full
 // markdown report written to disk.
-import type { FileCategory } from "../core/category.js";
+import { isTestPath, type FileCategory } from "../core/category.js";
 import type { SessionDelta } from "../core/diff.js";
 import type { Receipt, UnknownReason, VerificationOutcome } from "./receipt.js";
 import type { CompletionEvaluation } from "./contract.js";
@@ -53,6 +53,34 @@ function receiptsFragment(receipts: readonly Receipt[]): string {
     .join(" · ");
 }
 
+export interface ChangedTestFiles {
+  modified: string[];
+  deleted: string[];
+}
+
+/**
+ * Existing test files modified or deleted this session, reported only when a
+ * test also passed this session — a green suite proves the bar that exists
+ * now, and agents are known to move the bar. Added tests are not flagged.
+ * Paths only; contents are never read.
+ */
+export function changedTestFiles(
+  session: SessionDelta,
+  sessionReceipts: readonly Receipt[] = [],
+  namedCheckResults: readonly FreshnessResult[] = [],
+): ChangedTestFiles | null {
+  const passed =
+    sessionReceipts.some((r) => r.category === "test" && r.outcome === "success") ||
+    namedCheckResults.some((r) => r.category === "test" && (r.state === "fresh" || r.state === "stale"));
+  if (!passed) return null;
+  const changed = session.changes.filter((c) => c.kind !== "added" && isTestPath(c.path));
+  if (changed.length === 0) return null;
+  return {
+    modified: changed.filter((c) => c.kind === "modified").map((c) => c.path),
+    deleted: changed.filter((c) => c.kind === "deleted").map((c) => c.path),
+  };
+}
+
 const MAX_INLINE_ITEMS = 3;
 
 /** Keep the Stop message readable regardless of list length — sensitive
@@ -94,6 +122,7 @@ export function renderOneLine(
   turnReceipts: readonly Receipt[] = [],
   completion?: CompletionEvaluation,
   namedCheckResults: readonly FreshnessResult[] = [],
+  sessionReceipts: readonly Receipt[] = [],
 ): string | null {
   const namedCheckById = new Map(namedCheckResults.map((r) => [r.checkId, r]));
   const partial = turn.degraded || session.degraded;
@@ -111,6 +140,14 @@ export function renderOneLine(
   const segments: string[] = [];
   if (turn.protectedPaths.length > 0) {
     segments.push(`⚠️ Sensitive paths changed this turn: ${capList(turn.protectedPaths)}`);
+  }
+  const tests = changedTestFiles(session, sessionReceipts, namedCheckResults);
+  if (tests) {
+    const counts = [
+      tests.modified.length > 0 ? `${tests.modified.length} modified` : "",
+      tests.deleted.length > 0 ? `${tests.deleted.length} deleted` : "",
+    ].filter(Boolean);
+    segments.push(`⚠️ Tests passed, but existing test files changed (${counts.join(", ")})`);
   }
 
   // "Turn" = files differing from the end of the previous turn.
@@ -154,7 +191,7 @@ export function renderOneLine(
     ? `🦫 ⚠️ Partial report — ${segments.join(" · ")}`
     : `🦫 ${segments.join(" · ")}`;
 
-  const next = nextAction(turn, session, turnReceipts, completion, partial);
+  const next = nextAction(turn, session, turnReceipts, completion, partial, tests);
   return next ? `${line}\n↳ Next: ${next} · Details: \`techybara report\`` : line;
 }
 
@@ -166,6 +203,7 @@ function nextAction(
   turnReceipts: readonly Receipt[],
   completion: CompletionEvaluation | undefined,
   partial: boolean,
+  tests: ChangedTestFiles | null = null,
 ): string | null {
   if (partial) return "review the partial-report notes";
   if (completion?.unresolvedRequirements && completion.unresolvedRequirements.length > 0) {
@@ -181,6 +219,9 @@ function nextAction(
   if (turn.protectedPaths.length > 0) {
     return "review sensitive-path changes (contents are not retained or shown)";
   }
+  if (tests) {
+    return `check the bar wasn't lowered in ${capList([...tests.deleted, ...tests.modified])}`;
+  }
   if (completion?.status === "incomplete" && completion.pending.length > 0) {
     return `run required checks: ${capList(completion.pending)}`;
   }
@@ -189,6 +230,109 @@ function nextAction(
     return "define named checks for a provable contract";
   }
   return null;
+}
+
+/**
+ * A short Markdown block for a pull-request description: what the reviewer
+ * who did not watch the session needs, and nothing session-internal.
+ */
+export function renderPrReceipt(
+  session: SessionDelta,
+  completion: CompletionEvaluation | undefined,
+  namedCheckResults: readonly FreshnessResult[] = [],
+  sessionReceipts: readonly Receipt[] = [],
+): string {
+  const code = (paths: readonly string[], max = 10): string => {
+    const shown = paths.slice(0, max).map((p) => `\`${p}\``);
+    return `${shown.join(", ")}${paths.length > max ? ` (+${paths.length - max} more)` : ""}`;
+  };
+  const byCategory = CATEGORY_ORDER.map(
+    (c) => [CATEGORY_LABEL[c], session.changes.filter((x) => x.category === c).length] as const,
+  ).filter(([, n]) => n > 0);
+
+  const lines = ["### 🦫 TechyBara receipt", ""];
+  lines.push(
+    session.changes.length === 0
+      ? "- **Files:** none differ from the session start"
+      : `- **Files:** ${describeChanges(session)} — ${byCategory.map(([l, n]) => `${l} ${n}`).join(", ")}`,
+  );
+
+  const byId = new Map(namedCheckResults.map((r) => [r.checkId, r]));
+  const required =
+    completion && completion.required.length > 0
+      ? completion.required.map((id) =>
+          completion.satisfied.includes(id) ? `✓ ${id}` : `✗ ${pendingDetail(id, byId)}`,
+        )
+      : [];
+  const observed = summarize(sessionReceipts).map((s) => `${OUTCOME_MARK[s.outcome]} ${s.category}`);
+  lines.push(
+    `- **Required checks:** ${required.length > 0 ? required.join(" · ") : "none configured"}` +
+      (observed.length > 0 ? ` · observed runs: ${observed.join(", ")}` : ""),
+  );
+
+  if (session.protectedPaths.length > 0) {
+    lines.push(`- **⚠️ Sensitive paths changed** (contents not shown): ${code(session.protectedPaths)}`);
+  }
+  const tests = changedTestFiles(session, sessionReceipts, namedCheckResults);
+  if (tests) {
+    lines.push(
+      `- **⚠️ Existing test files changed while tests passed:** ${code([...tests.deleted, ...tests.modified])}`,
+    );
+  }
+  if (session.headChanged) lines.push("- **⚠️ Git history moved** during the session");
+  if (session.degraded) lines.push(`- **⚠️ Partial evidence:** ${session.notes.join(" ")}`);
+  lines.push(
+    "",
+    "<sub>Observed from git and Claude Code tool events by [TechyBara](https://github.com/mercydeez/techybara). " +
+      "A ✓ means a check passed against the current files, not that the change is correct.</sub>",
+  );
+  return lines.join("\n") + "\n";
+}
+
+/** Quote a check id only when it isn't a plain shell word. */
+function shellArg(id: string): string {
+  return /^[\w.:/@-]+$/.test(id) ? id : JSON.stringify(id);
+}
+
+/**
+ * The Stop hook's instruction *to Claude* when the contract is unmet, or null
+ * when there is nothing Claude can usefully do. Only for turns that changed
+ * something: a question-only turn is never sent back for older pending work.
+ * Unresolved ids and partial evidence are excluded — those are config or
+ * environment problems for the human, and re-running a command can't fix them.
+ * Names check ids and paths only; never command output (see docs/privacy.md).
+ */
+export function renderBlockReason(
+  turn: SessionDelta | undefined,
+  completion: CompletionEvaluation | undefined,
+  namedCheckResults: readonly FreshnessResult[] = [],
+  cli = "npx techybara",
+): string | null {
+  if (!turn || completion?.status !== "incomplete" || completion.evidencePartial) return null;
+  if (turn.changes.length === 0 && !turn.headChanged) return null;
+  const actionable = completion.pending.filter(
+    (id) => !completion.unresolvedRequirements.includes(id),
+  );
+  if (actionable.length === 0) return null;
+
+  const byId = new Map(namedCheckResults.map((r) => [r.checkId, r]));
+  const steps = actionable.map((id) => {
+    if (byId.has(id)) return `- ${pendingDetail(id, byId)}: run \`${cli} run ${shellArg(id)}\``;
+    const why = completion.failed.includes(id)
+      ? "its last run failed"
+      : completion.unknown.includes(id)
+        ? "its exit status could not be trusted (piped, masked or interrupted)"
+        : "no run was observed after your last change";
+    return (
+      `- ${id}: ${why}. Re-run your ${id} command on its own — no pipes, \`;\`, \`||\` or \`&\`. ` +
+      "If the output is long, redirect it (`> file 2>&1`) instead of piping it."
+    );
+  });
+  return [
+    "TechyBara: you changed files, but these required checks have not passed since that change:",
+    ...steps,
+    "Run them, fix whatever fails, then finish. Do not weaken, skip or delete tests to get a pass.",
+  ].join("\n");
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -258,6 +402,7 @@ export function renderMarkdown(
     meta.turnReceipts,
     meta.completion,
     meta.namedCheckResults ?? [],
+    meta.sessionReceipts,
   );
   if (one) {
     const [summary = "", ...details] = one.split("\n");
@@ -471,6 +616,19 @@ function pushVerification(
       `Across the whole session: ` +
         sessionSummary.map((s) => `${s.category} ${OUTCOME_MARK[s.outcome]}`).join(", ") +
         ".",
+    );
+    lines.push("");
+  }
+
+  const tests = changedTestFiles(session, meta.sessionReceipts, meta.namedCheckResults ?? []);
+  if (tests) {
+    const listed = [
+      ...tests.deleted.map((p) => `\`${p}\` (deleted)`),
+      ...tests.modified.map((p) => `\`${p}\` (modified)`),
+    ];
+    lines.push(
+      `> ⚠️ Tests passed this session, and these existing test files changed: ${listed.join(", ")}. ` +
+        `A passing suite only proves the bar that exists now — check it wasn't lowered.`,
     );
     lines.push("");
   }

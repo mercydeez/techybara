@@ -12,6 +12,7 @@ import { VERSION } from "../version.js";
 import { summarize, type Receipt } from "./receipt.js";
 import type { ReportRunResult } from "./run.js";
 import type { CompletionEvaluation } from "./contract.js";
+import { changedTestFiles, type ChangedTestFiles } from "./render.js";
 
 export const REPORT_SCHEMA_VERSION = 1;
 
@@ -86,6 +87,11 @@ export interface JsonReport {
     /** False when no verification command was observed in the latest turn. */
     observedThisTurn: boolean;
   };
+  /**
+   * Present only when a test passed this session AND existing test files were
+   * modified or deleted this session (added test files never count).
+   */
+  testFilesChanged?: ChangedTestFiles;
   error?: string;
 }
 
@@ -113,6 +119,10 @@ export function buildJsonReport(
       session: toJsonReceipts(res.sessionReceipts),
       observedThisTurn: res.turnReceipts.length > 0,
     };
+  }
+  if (res.session) {
+    const tests = changedTestFiles(res.session, res.sessionReceipts, res.namedCheckResults);
+    if (tests) doc.testFilesChanged = tests;
   }
   return doc;
 }

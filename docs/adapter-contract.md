@@ -45,7 +45,8 @@ per the brief's guidance not to design this in a vacuum:
 - trusted success/failure event availability (vs. only observing output, which is a
   strictly weaker evidence source — see `evidence-model.md`'s `trusted` vs `observed`);
 - raw command availability (transient vs. never);
-- whether `Stop` can block completion (needed for any future enforce mode);
+- whether `Stop` can block completion (Claude Code: yes, via `decision: "block"` — the
+  `enforce` flag depends on it; an adapter without it degrades to report-only);
 - session/subagent/worktree lifecycle event availability;
 - configuration-change and external-file-change event availability;
 - attribution availability (agent vs. human vs. IDE) — Claude Code today provides none of
